@@ -23,6 +23,8 @@ enum LaunchAgent {
     private static let handOverWait = 3.0
     private static let lockFile = SupportFolder.url.appending(path: "running.lock")
     private static let handOverFile = SupportFolder.url.appending(path: "hand-over")
+    /// Where the update's install job leaves the note that makes the copy it opens start quietly.
+    static var handOverNote: URL { handOverFile }
 
     nonisolated(unsafe) static private(set) var handedOver: HandOver?
 

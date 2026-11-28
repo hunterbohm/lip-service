@@ -77,43 +77,68 @@ public enum SignedUpdate {
         .merged("/usr/sbin/spctl", ["--assess", "--type", "execute", app.path], timeout: 120)
     }
 
-    /// Run by bash as `bash -c script lip-service-update <pid> <new app> <installed app> <log>`, as a launchd job so it
-    /// outlives the app it waits for. It waits for the app to quit, moves the installed app aside and the new one into
-    /// its place, puts the old one back if that fails, and opens the result. Nothing runs before the app has exited, so
-    /// the swap never rewrites a bundle that is running.
+    /// Run by bash as `bash -c script lip-service-update <pid> <new app> <installed app> <job label> [reopen] [requirement] [note file]`,
+    /// as a launchd job so it outlives the app it waits for. It waits for the app to quit, and with a requirement it
+    /// checks the new app's signature and Gatekeeper's verdict once more, since the app may have waited on disk for days.
+    /// Then it moves the installed app aside and the new one into its place, puts the old one back if that fails, and
+    /// opens the result unless `reopen` is 0, which a quit the user asked for is. A note file makes the opened app start
+    /// quietly. If the job is stopped between the two moves, it puts the old app back. Nothing runs before the app has
+    /// exited, so the swap never rewrites a bundle that is running.
     public static let installScript = """
-        pid="$1" new="$2" destination="$3" job="$4"
+        pid="$1" new="$2" destination="$3" job="$4" reopen="${5:-1}" requirement="${6:-}" note="${7:-}"
         set -u
-        finish() { /bin/launchctl bootout "gui/$(id -u)/$job" >/dev/null 2>&1 || true; }
-        trap finish EXIT
-        for _ in $(seq 1 300); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-        if kill -0 "$pid" 2>/dev/null; then printf 'Lip Service did not quit; left it as it is.\\n'; exit 1; fi
         aside="$(dirname "$new")/previous.app"
+        finish() { /bin/launchctl bootout "gui/$(id -u)/$job" >/dev/null 2>&1 || true; }
+        restore() { if [ ! -d "$destination" ] && [ -d "$aside" ]; then /bin/mv "$aside" "$destination"; fi; }
+        reopen_app() { if [ -n "$note" ]; then printf 'update' > "$note"; fi; /usr/bin/open "$destination"; }
+        trap finish EXIT
+        trap 'restore; exit 1' TERM HUP INT
+        for _ in $(seq 1 300); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+        if kill -0 "$pid" 2>/dev/null; then printf 'Lip Service did not quit; left it as it is.\n'; exit 1; fi
+        if [ -n "$requirement" ]; then
+            if ! { /usr/bin/codesign --verify --deep --strict -R "=$requirement" "$new" && /usr/sbin/spctl --assess --type execute "$new"; } >/dev/null 2>&1; then
+                printf 'The update no longer passes its checks; it was not installed.\n'
+                /bin/rm -rf "$(dirname "$new")"
+                [ "$reopen" = 1 ] && reopen_app
+                exit 1
+            fi
+        fi
         if /bin/mv "$destination" "$aside"; then
             if /bin/mv "$new" "$destination"; then
-                printf 'Installed.\\n'
+                printf 'Installed.\n'
             else
                 /bin/mv "$aside" "$destination"
-                printf 'Could not move the new app into place; the old one is back.\\n'
+                printf 'Could not move the new app into place; the old one is back.\n'
             fi
         else
-            printf 'Could not move the old app aside.\\n'
+            printf 'Could not move the old app aside.\n'
         fi
-        /usr/bin/open "$destination"
+        [ "$reopen" = 1 ] && reopen_app
         [ -d "$destination" ] && /bin/rm -rf "$(dirname "$new")"
+        exit 0
         """
 
-    /// The one-shot launch agent that runs `installScript`.
-    public static func job(label: String, pid: Int32, new: URL, destination: URL, log: URL) -> [String: Any] {
+    /// The one-shot launch agent that runs `installScript`. `reopen` is false for an install at a quit the user chose,
+    /// which leaves the app quit. `requirement` makes the job check the new app again before it swaps. `note` is where the job
+    /// leaves a hand-over note, so the app it opens starts quietly.
+    public static func job(label: String, pid: Int32, new: URL, destination: URL, log: URL, reopen: Bool = true, requirement: String? = nil, note: URL? = nil) -> [String: Any] {
         [
             "Label": label,
-            "ProgramArguments": ["/bin/bash", "-c", installScript, "lip-service-update", String(pid), new.path, destination.path, label],
+            "ProgramArguments": ["/bin/bash", "-c", installScript, "lip-service-update", String(pid), new.path, destination.path, label,
+                                 reopen ? "1" : "0", requirement ?? "", note?.path ?? ""],
             "RunAtLoad": true,
             "StandardOutPath": log.path,
             "StandardErrorPath": log.path,
             "EnvironmentVariables": ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"],
             "Umask": 63
         ]
+    }
+
+    /// Exchanges the new app and the installed one in one step, so the installed path holds the new app and the old
+    /// app sits where the new one was. A logout or shutdown can stop the app at any moment, and one exchange leaves
+    /// no moment with no app installed. False where the volume cannot exchange, or either path is missing.
+    public static func exchange(_ new: URL, withInstalled destination: URL) -> Bool {
+        renamex_np(new.path, destination.path, UInt32(RENAME_SWAP)) == 0
     }
 
     /// Whether an app at this path can be replaced where it stands: its folder is writable, and macOS has not translocated

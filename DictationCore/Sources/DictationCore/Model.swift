@@ -267,8 +267,11 @@ public struct Settings: Equatable, Codable, Sendable {
     public var liveTalk = LiveTalkSettings()
     /// Sends one anonymous report a day, the first time you use the app. See the README's Privacy section.
     public var sendUsageCount = true
-    /// Asks GitHub once a day for the newest release and says so when it is newer. It installs nothing.
+    /// Asks GitHub once a day for the newest release and says so when it is newer.
     public var checkForUpdates = true
+    /// Downloads and checks a newer signed release in the background, then installs it when the app is idle or the next
+    /// time it quits. Only a release found by the update check, so it does nothing while `checkForUpdates` is off.
+    public var installUpdates = true
 
     public init() {}
 
@@ -316,12 +319,13 @@ public struct Settings: Equatable, Codable, Sendable {
         liveTalk = value(.liveTalk, defaults.liveTalk)
         sendUsageCount = value(.sendUsageCount, defaults.sendUsageCount)
         checkForUpdates = value(.checkForUpdates, defaults.checkForUpdates)
+        installUpdates = value(.installUpdates, defaults.installUpdates)
     }
 
     private enum CodingKeys: String, CodingKey {
         case hotkeys, pasteLast, vocabularyEnabled, microphone, automaticOrder, sounds, barEdge, hideBarWhenIdle, keepHistory, showMenuBarIcon
         case smartSpacing, profiles, snippets, muteWhileDictating, screenNames, learnFixes, smartFormatting, ghostwriteKey, handOffKey, agents
-        case liveTalk, sendUsageCount, checkForUpdates
+        case liveTalk, sendUsageCount, checkForUpdates, installUpdates
     }
 
     /// Written out by hand so a paste shortcut turned off is stored as null. The synthesized encoder leaves a nil out,
@@ -351,6 +355,7 @@ public struct Settings: Equatable, Codable, Sendable {
         try container.encode(liveTalk, forKey: .liveTalk)
         try container.encode(sendUsageCount, forKey: .sendUsageCount)
         try container.encode(checkForUpdates, forKey: .checkForUpdates)
+        try container.encode(installUpdates, forKey: .installUpdates)
     }
 
     /// Adds a dictation key, or puts it in place of `replacing`. Why it can't, or nil when it did.

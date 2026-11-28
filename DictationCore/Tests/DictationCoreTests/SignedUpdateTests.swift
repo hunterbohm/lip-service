@@ -74,7 +74,7 @@ private var info: [String: Any] { ["CFBundleIdentifier": "com.example.app", "CFB
         let job = SignedUpdate.job(label: "x.update", pid: 42, new: URL(fileURLWithPath: "/Applications/.stage/Lip Service.app"),
                                    destination: URL(fileURLWithPath: "/Applications/Lip Service.app"), log: URL(fileURLWithPath: "/tmp/log"))
         let arguments = try #require(job["ProgramArguments"] as? [String])
-        #expect(Array(arguments[4...]) == ["42", "/Applications/.stage/Lip Service.app", "/Applications/Lip Service.app", "x.update"])
+        #expect(Array(arguments[4...]) == ["42", "/Applications/.stage/Lip Service.app", "/Applications/Lip Service.app", "x.update", "1", "", ""])
         #expect(job["RunAtLoad"] as? Bool == true)
         #expect(job["KeepAlive"] == nil)
         #expect(SignedUpdate.installScript.contains("kill -0 \"$pid\""))
@@ -116,6 +116,131 @@ private var info: [String: Any] { ["CFBundleIdentifier": "com.example.app", "CFB
         try failing.run()
         failing.waitUntilExit()
         #expect(try String(contentsOf: kept.appending(path: "mark"), encoding: .utf8) == "old")
+    }
+
+    @Test func aQuitTheUserChoseInstallsWithoutReopeningAndTheJobChecksTheUpdateAgain() throws {
+        let job = SignedUpdate.job(label: "x.update", pid: 42, new: URL(fileURLWithPath: "/Applications/.stage/Lip Service.app"),
+                                   destination: URL(fileURLWithPath: "/Applications/Lip Service.app"), log: URL(fileURLWithPath: "/tmp/log"),
+                                   reopen: false, requirement: "anchor apple", note: URL(fileURLWithPath: "/tmp/hand-over"))
+        let arguments = try #require(job["ProgramArguments"] as? [String])
+        #expect(Array(arguments[8...]) == ["0", "anchor apple", "/tmp/hand-over"])
+    }
+
+    /// Runs the install script with `open`, `launchctl`, `codesign` and `spctl` replaced by a recorder, so what it decides is what is tested.
+    private func runScript(reopen: String?, requirement: String?, note: URL? = nil, verdict: Int32, in directory: URL) throws -> (status: Int32, calls: String) {
+        let destination = directory.appending(path: "Applications/Lip Service.app")
+        let new = directory.appending(path: "Applications/.stage/Lip Service.app")
+        for (url, mark) in [(destination, "old"), (new, "new")] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try mark.write(to: url.appending(path: "mark"), atomically: true, encoding: .utf8)
+        }
+        let calls = directory.appending(path: "calls")
+        let script = SignedUpdate.installScript
+            .replacingOccurrences(of: "/usr/bin/open ", with: "record open ")
+            .replacingOccurrences(of: "/usr/bin/codesign ", with: "check codesign ")
+            .replacingOccurrences(of: "/usr/sbin/spctl ", with: "check spctl ")
+            .replacingOccurrences(of: "/bin/launchctl bootout", with: "record launchctl bootout")
+        let prelude = "record() { printf '%s\\n' \"$1\" >> '\(calls.path)'; }\ncheck() { record \"$1\"; return \(verdict); }\n"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["-c", prelude + script, "t", "999999", new.path, destination.path, "x"] + (reopen.map { [$0] } ?? ["1"]) + [requirement ?? ""] + (note.map { [$0.path] } ?? [])
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return (process.terminationStatus, (try? String(contentsOf: calls, encoding: .utf8)) ?? "")
+    }
+
+    @Test func theInstallScriptReopensByDefaultAndNotWhenToldNotTo() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "lip-update-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let reopened = try runScript(reopen: nil, requirement: nil, verdict: 0, in: directory.appending(path: "a"))
+        #expect(reopened.status == 0)
+        #expect(reopened.calls.contains("open"))
+        let quiet = try runScript(reopen: "0", requirement: nil, verdict: 0, in: directory.appending(path: "b"))
+        #expect(quiet.status == 0)
+        #expect(!quiet.calls.contains("open"))
+        #expect(try String(contentsOf: directory.appending(path: "b/Applications/Lip Service.app/mark"), encoding: .utf8) == "new")
+    }
+
+    @Test func aQuietRestartLeavesTheNoteBeforeItOpensTheApp() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "lip-update-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let note = directory.appending(path: "hand-over")
+        let quiet = try runScript(reopen: "1", requirement: nil, note: note, verdict: 0, in: directory.appending(path: "a"))
+        #expect(quiet.status == 0)
+        #expect(try String(contentsOf: note, encoding: .utf8) == "update")
+        #expect(HandOver(note: "update", age: 1) == .update)
+        // A quit the person chose opens nothing, so it leaves no note.
+        let other = directory.appending(path: "other-note")
+        _ = try runScript(reopen: "0", requirement: nil, note: other, verdict: 0, in: directory.appending(path: "b"))
+        #expect(!FileManager.default.fileExists(atPath: other.path))
+    }
+
+    @Test func exchangingSwapsTheTwoAppsInOneStepAndRefusesAMissingOne() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "lip-update-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func make(_ path: String, _ mark: String) throws -> URL {
+            let url = directory.appending(path: path)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try mark.write(to: url.appending(path: "mark"), atomically: true, encoding: .utf8)
+            return url
+        }
+        let destination = try make("Applications/Lip Service.app", "old")
+        let new = try make("Applications/.stage/Lip Service.app", "new")
+        #expect(SignedUpdate.exchange(new, withInstalled: destination))
+        #expect(try String(contentsOf: destination.appending(path: "mark"), encoding: .utf8) == "new")
+        #expect(try String(contentsOf: new.appending(path: "mark"), encoding: .utf8) == "old")
+        let missing = directory.appending(path: "Applications/.stage2/Lip Service.app")
+        #expect(!SignedUpdate.exchange(missing, withInstalled: destination))
+        #expect(try String(contentsOf: destination.appending(path: "mark"), encoding: .utf8) == "new")
+    }
+
+    @Test func aJobStoppedBetweenItsTwoMovesPutsTheOldAppBack() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "lip-update-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let destination = directory.appending(path: "Applications/Lip Service.app")
+        let new = directory.appending(path: "Applications/.stage/Lip Service.app")
+        for (url, mark) in [(destination, "old"), (new, "new")] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try mark.write(to: url.appending(path: "mark"), atomically: true, encoding: .utf8)
+        }
+        // The second move is made to hang, as a session ending would stop it: `mv` of the new app is replaced by a sleep.
+        let script = SignedUpdate.installScript
+            .replacingOccurrences(of: "/bin/mv \"$new\" \"$destination\"", with: "sleep 30")
+            .replacingOccurrences(of: "/bin/launchctl bootout", with: "true")
+            .replacingOccurrences(of: "/usr/bin/open ", with: "true ")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["-c", script, "t", "999999", new.path, destination.path, "x"]
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        // Wait until the old app has been moved aside, then stop the job as logout would.
+        let aside = directory.appending(path: "Applications/.stage/previous.app")
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: aside.path) { Thread.sleep(forTimeInterval: 0.05) }
+        #expect(FileManager.default.fileExists(atPath: aside.path))
+        process.terminate()
+        process.waitUntilExit()
+        #expect(try String(contentsOf: destination.appending(path: "mark"), encoding: .utf8) == "old")
+    }
+
+    @Test func theInstallScriptChecksTheUpdateAgainAndInstallsNothingThatFails() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "lip-update-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let passed = try runScript(reopen: "0", requirement: "anchor apple", verdict: 0, in: directory.appending(path: "a"))
+        #expect(passed.status == 0)
+        #expect(passed.calls.contains("codesign") && passed.calls.contains("spctl"))
+        #expect(try String(contentsOf: directory.appending(path: "a/Applications/Lip Service.app/mark"), encoding: .utf8) == "new")
+
+        let failed = try runScript(reopen: "1", requirement: "anchor apple", verdict: 1, in: directory.appending(path: "b"))
+        #expect(failed.status == 1)
+        // The old app stays, is opened again because this was a restart, and the refused update is deleted.
+        #expect(try String(contentsOf: directory.appending(path: "b/Applications/Lip Service.app/mark"), encoding: .utf8) == "old")
+        #expect(failed.calls.contains("open"))
+        #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "b/Applications/.stage").path))
+
+        let failedQuietly = try runScript(reopen: "0", requirement: "anchor apple", verdict: 1, in: directory.appending(path: "c"))
+        #expect(failedQuietly.status == 1)
+        #expect(!failedQuietly.calls.contains("open"))
     }
 
     @Test func anAppInTranslocationOrAReadOnlyFolderIsNotReplaced() {

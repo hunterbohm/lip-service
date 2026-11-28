@@ -126,10 +126,19 @@ private struct UpdateAvailable: View {
             Notice(tone: .info, title: "Updating to Lip Service \(release.version)", detail: "Lip Service will quit and open again.") {
                 ProgressView().controlSize(.small)
             }
+        case .preparing:
+            Notice(tone: .info, title: "Getting Lip Service \(release.version) ready", detail: "It downloads in the background and installs when you aren't using Lip Service.") {
+                ProgressView().controlSize(.small)
+            }
         case .failed(let message):
             Notice(tone: .warning, title: "Lip Service couldn't update to \(release.version)", detail: message) {
                 Button("Release Page") { updates.download(release) }.buttonStyle(DarkButtonStyle())
                 if updates.canInstall(release) { Button("Try Again") { updates.install(release) }.buttonStyle(DarkButtonStyle(kind: .prominent)) }
+            }
+        case .idle where updates.ready != nil:
+            Notice(tone: .info, title: "Lip Service \(release.version) is ready to install",
+                   detail: "It installs when you haven't used Lip Service for a few minutes, or the next time you quit it.") {
+                Button("Restart Now") { updates.install(release) }.buttonStyle(DarkButtonStyle(kind: .prominent))
             }
         case .idle:
             Notice(tone: .info, title: "Lip Service \(release.version) is available") {

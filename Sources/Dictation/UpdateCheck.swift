@@ -40,12 +40,24 @@ enum UpdateCheck {
     }
 }
 
-/// The newest release the checker has found that is newer than this app, for the menu and the Home page to show.
+/// The newest release the checker has found that is newer than this app, for the menu and the Home page to show. With
+/// automatic updates on, which they are unless the person turned them off, it also downloads and checks that release in
+/// the background, and installs it when the app has been idle for a while or the next time the app quits. It never
+/// interrupts a dictation, a talk or an open window, and it never quits the app while one is in use.
 @MainActor @Observable final class UpdateNotice {
     @ObservationIgnored private let checker: UpdateChecker
+    @ObservationIgnored private let settings: @MainActor () -> Settings
+    @ObservationIgnored private var gate = IdleGate()
+    /// The version a background download failed for, so it is not tried again until the next launch.
+    @ObservationIgnored private var failedBackground: Version?
+    @ObservationIgnored private var systemEnding = false
     private var checks = 0
 
-    init(_ checker: UpdateChecker) { self.checker = checker }
+    init(_ checker: UpdateChecker, settings: @escaping @MainActor () -> Settings) {
+        (self.checker, self.settings) = (checker, settings)
+        staged = SettingsStore.isReal ? UpdateInstall.loadStaged() : nil
+        if SettingsStore.isReal { UpdateInstall.removeLeftovers(keeping: staged) }
+    }
 
     /// Reads `checks` so a finished check redraws what shows it.
     var available: Release? {
@@ -56,12 +68,22 @@ enum UpdateCheck {
     func check() async {
         await checker.checkIfDue()
         checks += 1
+        await stageIfWanted()
     }
 
     /// What the update is doing. A failure keeps its message on screen until the next try.
-    enum Phase: Equatable { case idle, installing, failed(String) }
+    enum Phase: Equatable { case idle, preparing, installing, failed(String) }
 
     private(set) var phase = Phase.idle
+
+    /// The newer release this app has already downloaded and checked, waiting for a quiet moment or the next quit.
+    var staged: StagedUpdate?
+
+    /// The held update, when it is the release on offer.
+    var ready: Release? {
+        guard let release = available, staged?.version == release.version.description else { return nil }
+        return release
+    }
 
     /// Whether this copy can install an update itself: it is signed by a Developer ID team and sits where it can be
     /// replaced, and the release has a zip. Otherwise the person downloads it from the release page.
@@ -70,9 +92,9 @@ enum UpdateCheck {
     func download(_ release: Release) { NSWorkspace.shared.open(release.page) }
 
     /// Downloads the release, checks that it is signed by this app's own team and notarized, replaces this app, and
-    /// opens the new one. The app quits when the install starts.
+    /// opens the new one. The app quits when the install starts. An update held already installs without downloading.
     func install(_ release: Release) {
-        guard phase != .installing, let running = Self.running else { return }
+        guard phase != .installing, phase != .preparing, let running = Self.running else { return }
         phase = .installing
         Task {
             do {
@@ -81,6 +103,70 @@ enum UpdateCheck {
                 phase = .failed(error.localizedDescription)
             }
         }
+    }
+
+    /// Downloads and checks the newest release in the background, when automatic updates are on and this copy can
+    /// replace itself. A failure is logged and not shown: the person did not ask, and the Update button still works.
+    func stageIfWanted() async {
+        let current = settings()
+        guard SettingsStore.isReal, phase == .idle, let release = available, let running = Self.running, failedBackground != release.version,
+              AutoUpdate.shouldStage(checkForUpdates: current.checkForUpdates, installUpdates: current.installUpdates, canInstall: canInstall(release),
+                                     release: release, running: running, staged: staged) else { return }
+        phase = .preparing
+        defer { if phase == .preparing { phase = .idle } }
+        do {
+            let prepared = try await UpdateInstall.prepare(release, running: running)
+            // The person may have turned automatic installs off while it downloaded.
+            let now = settings()
+            if now.checkForUpdates, now.installUpdates { staged = prepared } else { UpdateInstall.discard(removing: prepared) }
+        } catch {
+            failedBackground = release.version
+            staged = UpdateInstall.loadStaged()
+        }
+    }
+
+    /// Notes that the person is using the app, so the idle restart waits for a long stretch after.
+    func observe(busy: Bool) { gate.observe(busy: busy) }
+
+    /// Called every half minute with whether the person is using the app. Installs the held update, and restarts the
+    /// app, only after a long stretch of no use at all.
+    func tick(busy: Bool) {
+        observe(busy: busy)
+        let current = settings()
+        guard SettingsStore.isReal, gate.isIdle(), phase == .idle, let running = Self.running,
+              AutoUpdate.installsAtQuit(checkForUpdates: current.checkForUpdates, installUpdates: current.installUpdates, staged: staged, running: running),
+              let staged else { return }
+        phase = .installing
+        do {
+            try UpdateInstall.apply(staged, reopen: true, quietly: true)
+            NSApp.terminate(nil)
+        } catch {
+            phase = .idle
+            failedBackground = Version(staged.version)
+            self.staged = nil
+            UpdateInstall.discard(removing: staged)
+        }
+    }
+
+    /// A logout, restart or shutdown has begun. macOS ends the install job with the session, so a quit from here on
+    /// installs by exchanging the two apps in one step instead.
+    func systemIsEnding() { systemEnding = true }
+
+    /// The app is quitting. A held update goes to the install job now, which swaps it in once the app has gone and leaves
+    /// the app quit.
+    func applyAtQuit() {
+        let current = settings()
+        guard SettingsStore.isReal, let staged, let running = Self.running,
+              AutoUpdate.installsAtQuit(checkForUpdates: current.checkForUpdates, installUpdates: current.installUpdates, staged: staged, running: running)
+        else { return }
+        if systemEnding { UpdateInstall.exchangeAtShutdown(staged) } else { UpdateInstall.applyAtQuit(staged) }
+    }
+
+    /// Automatic updates were turned off: the held update is deleted, and only the Update button installs one.
+    func discardStaged() {
+        UpdateInstall.discard(removing: staged)
+        staged = nil
+        failedBackground = nil
     }
 
     private static var running: Version? { (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(Version.init) }

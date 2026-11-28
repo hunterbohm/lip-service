@@ -62,7 +62,11 @@ import DictationCore
         }
         if let release = updates.available {
             if updates.canInstall(release) {
-                let title = updates.phase == .installing ? "Updating to Lip Service \(release.version)…" : "Update to Lip Service \(release.version)"
+                let title = switch updates.phase {
+                case .installing: "Updating to Lip Service \(release.version)…"
+                case _ where updates.ready != nil: "Restart to Update to Lip Service \(release.version)"
+                default: "Update to Lip Service \(release.version)"
+                }
                 menu.addItem(ActionItem(title) { [updates] in updates.install(release) })
             } else {
                 menu.addItem(ActionItem("Lip Service \(release.version) is available") { [updates] in updates.download(release) })

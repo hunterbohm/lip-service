@@ -104,6 +104,8 @@ enum PageSheet: Equatable { case agents, voice, apps }
     /// A login or a restart after a crash. Valid only during applicationDidFinishLaunching, while the launch event is
     /// current.
     private static var startedQuietly: Bool {
+        // An automatic update restarted the app while nobody used it: no window, no focus taken.
+        if LaunchAgent.handedOver == .update { return true }
         if LaunchAgent.startedByLaunchd { return LaunchAgent.handedOver == nil }
         let event = NSAppleEventManager.shared().currentAppleEvent
         return event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem

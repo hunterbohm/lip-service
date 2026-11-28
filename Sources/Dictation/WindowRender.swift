@@ -53,9 +53,10 @@ private final class RenderWindow: NSWindow {
         let timing = DictationTiming()
         AppInstalled.override = { sampleInstalled.contains($0) }
         defer { AppInstalled.override = nil }
+        let updates = UpdateNotice.sample
         let services = WindowServices(preferences: preferences, history: history, setup: setup, willow: willow,
                                       loginItem: LoginItem(), inputs: inputs, level: InputLevel(fixed: 0.42),
-                                      shortcuts: .unavailable, copy: { _ in }, agents: agentServices, timing: timing, updates: .sample, openSetup: { _ in })
+                                      shortcuts: .unavailable, copy: { _ in }, agents: agentServices, timing: timing, updates: updates, openSetup: { _ in })
         let window = RenderWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         MainWindow.configure(window, services: services, state: state)
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
@@ -65,8 +66,10 @@ private final class RenderWindow: NSWindow {
         let shots: [(name: String, prepare: () -> Void)] = [
             ("home-setup", {}),
             ("home", { checks = SetupChecks(microphone: true, accessibility: true, fnKey: .ready); willow.dismissCard() }),
-            ("home-search", { state.search = "profit" }),
-            ("dictation", { state.search = ""; state.page = .dictation; window.setContentSize(NSSize(width: 1000, height: 860)) }),
+            // An update the app has downloaded and checked, waiting for a quiet moment or the next quit.
+            ("home-update-ready", { updates.staged = StagedUpdate(version: "1.0.9", app: "/Applications/.lip-service-update.SAMPLE/Lip Service.app") }),
+            ("home-search", { updates.staged = nil; state.search = "profit" }),
+            ("dictation", { state.search = ""; state.page = .dictation; window.setContentSize(NSSize(width: 1000, height: 1120)) }),
             ("ghostwrite-empty", { state.page = .ghostwrite; window.setContentSize(NSSize(width: 1000, height: 640)) }),
             ("ghostwrite", {
                 preferences.change { settings in
@@ -456,6 +459,6 @@ private final class SampleUpdateStore: UpdateCheckStore {
 extension UpdateNotice {
     /// A release newer than the app that is running, for the window render.
     @MainActor static var sample: UpdateNotice {
-        UpdateNotice(UpdateChecker(store: SampleUpdateStore(), isEnabled: { true }, running: Version("1.0.7"), fetch: { nil }))
+        UpdateNotice(UpdateChecker(store: SampleUpdateStore(), isEnabled: { true }, running: Version("1.0.7"), fetch: { nil }), settings: { Settings() })
     }
 }

@@ -61,7 +61,11 @@ struct DictationPage: View {
                     explained("Send an anonymous daily usage count", isOn: preferences.binding(\.sendUsageCount),
                               "Once a day, when you first use Lip Service, it sends a hashed random ID, the app and macOS versions, the date, and whether you used dictation, Ghostwrite or Hand off. Never your voice, your words, your apps or your agent.")
                     explained("Check for updates", isOn: preferences.binding(\.checkForUpdates),
-                              "Once a day, asks GitHub which version is newest and tells you here and in the menu bar when yours is older. It sends nothing about you or your Mac, and it installs nothing.")
+                              "Once a day, asks GitHub which version is newest and tells you here and in the menu bar when yours is older. It sends nothing about you or your Mac.")
+                    explained("Install updates automatically", isOn: preferences.binding(\.installUpdates),
+                              "Downloads a newer release in the background, checks that Apple notarized it and that it comes from the same developer, and installs it when you haven't used Lip Service for a few minutes, or the next time you quit it. It never restarts Lip Service while you dictate, talk or have a window open. Turn it off and nothing installs until you click Update.")
+                    .disabled(!preferences.current.settings.checkForUpdates)
+                    .opacity(preferences.current.settings.checkForUpdates ? 1 : 0.5)
                 }
             }
             .page()

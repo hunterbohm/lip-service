@@ -23,6 +23,9 @@ public enum HandOver: String, Equatable, Sendable {
     case opened
     /// The user was in the window, so this copy opens it.
     case window
+    /// An automatic update restarted the app while nobody was using it, so this copy starts quietly, as after a login:
+    /// it opens no window and takes no focus.
+    case update
 
     /// A note older than this belongs to a hand-over that never finished.
     public static let life: TimeInterval = 30
