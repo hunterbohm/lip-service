@@ -176,6 +176,25 @@ private var info: [String: Any] { ["CFBundleIdentifier": "com.example.app", "CFB
         #expect(!FileManager.default.fileExists(atPath: other.path))
     }
 
+    @Test func exchangingSwapsTheTwoAppsInOneStepAndRefusesAMissingOne() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "lip-update-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func make(_ path: String, _ mark: String) throws -> URL {
+            let url = directory.appending(path: path)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try mark.write(to: url.appending(path: "mark"), atomically: true, encoding: .utf8)
+            return url
+        }
+        let destination = try make("Applications/Lip Service.app", "old")
+        let new = try make("Applications/.stage/Lip Service.app", "new")
+        #expect(SignedUpdate.exchange(new, withInstalled: destination))
+        #expect(try String(contentsOf: destination.appending(path: "mark"), encoding: .utf8) == "new")
+        #expect(try String(contentsOf: new.appending(path: "mark"), encoding: .utf8) == "old")
+        let missing = directory.appending(path: "Applications/.stage2/Lip Service.app")
+        #expect(!SignedUpdate.exchange(missing, withInstalled: destination))
+        #expect(try String(contentsOf: destination.appending(path: "mark"), encoding: .utf8) == "new")
+    }
+
     @Test func aJobStoppedBetweenItsTwoMovesPutsTheOldAppBack() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "lip-update-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }

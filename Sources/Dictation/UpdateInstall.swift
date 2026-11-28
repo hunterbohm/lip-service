@@ -172,6 +172,34 @@ enum UpdateInstall {
         do { try apply(staged, reopen: false) } catch { log.error("update at quit failed: \(error.localizedDescription, privacy: .public)") }
     }
 
+    /// A logout, restart or shutdown ends the install job with the session, so the update goes in by one exchange of the
+    /// two apps, made here as the app ends. The new app is checked against the signing requirement first. The old app is
+    /// left in the staging folder, and the next launch removes it. Does nothing when the volume cannot exchange, and the
+    /// update waits for the next quit or idle stretch.
+    @MainActor static func exchangeAtShutdown(_ staged: StagedUpdate) {
+        let app = Bundle.main.bundleURL
+        guard !handedOver, let text = requirement(), staged.isStaged(for: app), FileManager.default.fileExists(atPath: staged.app) else { return }
+        var requirement: SecRequirement?
+        var code: SecStaticCode?
+        let new = URL(fileURLWithPath: staged.app)
+        guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess, let requirement,
+              SecStaticCodeCreateWithPath(new as CFURL, [], &code) == errSecSuccess, let code,
+              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures), requirement) == errSecSuccess else {
+            log.error("update at shutdown refused: the held copy does not pass its signature check")
+            return
+        }
+        if SignedUpdate.exchange(new, withInstalled: app) { handedOver = true } else { log.error("update at shutdown: this volume could not exchange the apps") }
+    }
+
+    /// Removes staging folders beside the app that are not the held update: the old app an exchange left behind, and what a
+    /// killed download left. Run at launch.
+    @MainActor static func removeLeftovers(keeping staged: StagedUpdate?) {
+        let parent = Bundle.main.bundleURL.deletingLastPathComponent()
+        let keep = staged.map { URL(fileURLWithPath: $0.app).deletingLastPathComponent().lastPathComponent }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+        for name in names where name.hasPrefix(stagingPrefix) && name != keep { try? FileManager.default.removeItem(at: parent.appending(path: name)) }
+    }
+
     private static func launchctl(_ arguments: [String]) -> (status: Int32, text: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/launchctl")

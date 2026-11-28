@@ -134,6 +134,13 @@ public enum SignedUpdate {
         ]
     }
 
+    /// Exchanges the new app and the installed one in one step, so the installed path holds the new app and the old
+    /// app sits where the new one was. A logout or shutdown can stop the app at any moment, and one exchange leaves
+    /// no moment with no app installed. False where the volume cannot exchange, or either path is missing.
+    public static func exchange(_ new: URL, withInstalled destination: URL) -> Bool {
+        renamex_np(new.path, destination.path, UInt32(RENAME_SWAP)) == 0
+    }
+
     /// Whether an app at this path can be replaced where it stands: its folder is writable, and macOS has not translocated
     /// it, which it does to an app opened from Downloads without being moved.
     public static func canReplace(at app: URL, parentWritable: Bool) -> Bool {

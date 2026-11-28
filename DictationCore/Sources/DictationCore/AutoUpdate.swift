@@ -38,11 +38,9 @@ public enum AutoUpdate {
     }
 
     /// Whether a held update may be installed at a quit. The person turning the setting off, or the check off, holds it
-    /// back. So does a logout, restart or shutdown: macOS ends the install job with the session, possibly between its
-    /// two moves, so the update waits for a quit or an idle stretch in the next session.
-    public static func installsAtQuit(checkForUpdates: Bool, installUpdates: Bool, staged: StagedUpdate?, running: Version,
-                                      systemEnding: Bool = false) -> Bool {
-        guard checkForUpdates, installUpdates, !systemEnding, let staged else { return false }
+    /// back.
+    public static func installsAtQuit(checkForUpdates: Bool, installUpdates: Bool, staged: StagedUpdate?, running: Version) -> Bool {
+        guard checkForUpdates, installUpdates, let staged else { return false }
         return staged.isNewer(than: running)
     }
 }

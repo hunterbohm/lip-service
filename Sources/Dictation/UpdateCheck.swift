@@ -56,6 +56,7 @@ enum UpdateCheck {
     init(_ checker: UpdateChecker, settings: @escaping @MainActor () -> Settings) {
         (self.checker, self.settings) = (checker, settings)
         staged = SettingsStore.isReal ? UpdateInstall.loadStaged() : nil
+        if SettingsStore.isReal { UpdateInstall.removeLeftovers(keeping: staged) }
     }
 
     /// Reads `checks` so a finished check redraws what shows it.
@@ -147,7 +148,8 @@ enum UpdateCheck {
         }
     }
 
-    /// A logout, restart or shutdown has begun, so a quit from here on does not start the install job.
+    /// A logout, restart or shutdown has begun. macOS ends the install job with the session, so a quit from here on
+    /// installs by exchanging the two apps in one step instead.
     func systemIsEnding() { systemEnding = true }
 
     /// The app is quitting. A held update goes to the install job now, which swaps it in once the app has gone and leaves
@@ -155,10 +157,9 @@ enum UpdateCheck {
     func applyAtQuit() {
         let current = settings()
         guard SettingsStore.isReal, let staged, let running = Self.running,
-              AutoUpdate.installsAtQuit(checkForUpdates: current.checkForUpdates, installUpdates: current.installUpdates, staged: staged, running: running,
-                                        systemEnding: systemEnding)
+              AutoUpdate.installsAtQuit(checkForUpdates: current.checkForUpdates, installUpdates: current.installUpdates, staged: staged, running: running)
         else { return }
-        UpdateInstall.applyAtQuit(staged)
+        if systemEnding { UpdateInstall.exchangeAtShutdown(staged) } else { UpdateInstall.applyAtQuit(staged) }
     }
 
     /// Automatic updates were turned off: the held update is deleted, and only the Update button installs one.
