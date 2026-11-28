@@ -50,6 +50,7 @@ enum UpdateCheck {
     @ObservationIgnored private var gate = IdleGate()
     /// The version a background download failed for, so it is not tried again until the next launch.
     @ObservationIgnored private var failedBackground: Version?
+    @ObservationIgnored private var systemEnding = false
     private var checks = 0
 
     init(_ checker: UpdateChecker, settings: @escaping @MainActor () -> Settings) {
@@ -113,7 +114,10 @@ enum UpdateCheck {
         phase = .preparing
         defer { if phase == .preparing { phase = .idle } }
         do {
-            staged = try await UpdateInstall.prepare(release, running: running)
+            let prepared = try await UpdateInstall.prepare(release, running: running)
+            // The person may have turned automatic installs off while it downloaded.
+            let now = settings()
+            if now.checkForUpdates, now.installUpdates { staged = prepared } else { UpdateInstall.discard(removing: prepared) }
         } catch {
             failedBackground = release.version
             staged = UpdateInstall.loadStaged()
@@ -133,7 +137,7 @@ enum UpdateCheck {
               let staged else { return }
         phase = .installing
         do {
-            try UpdateInstall.apply(staged, reopen: true)
+            try UpdateInstall.apply(staged, reopen: true, quietly: true)
             NSApp.terminate(nil)
         } catch {
             phase = .idle
@@ -143,12 +147,16 @@ enum UpdateCheck {
         }
     }
 
+    /// A logout, restart or shutdown has begun, so a quit from here on does not start the install job.
+    func systemIsEnding() { systemEnding = true }
+
     /// The app is quitting. A held update goes to the install job now, which swaps it in once the app has gone and leaves
     /// the app quit.
     func applyAtQuit() {
         let current = settings()
         guard SettingsStore.isReal, let staged, let running = Self.running,
-              AutoUpdate.installsAtQuit(checkForUpdates: current.checkForUpdates, installUpdates: current.installUpdates, staged: staged, running: running)
+              AutoUpdate.installsAtQuit(checkForUpdates: current.checkForUpdates, installUpdates: current.installUpdates, staged: staged, running: running,
+                                        systemEnding: systemEnding)
         else { return }
         UpdateInstall.applyAtQuit(staged)
     }

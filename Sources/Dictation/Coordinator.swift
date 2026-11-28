@@ -63,6 +63,7 @@ import os
     private var callInTalk: String?
     private var callObserver: (any NSObjectProtocol)?
     private var quitObserver: (any NSObjectProtocol)?
+    private var powerOffObserver: (any NSObjectProtocol)?
 
     init() {
         inserter = Inserter(preferences: preferences)
@@ -166,6 +167,9 @@ import os
                 try? await Task.sleep(for: .seconds(30))
                 updates.tick(busy: busyForUpdate)
             }
+        }
+        powerOffObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updates.systemIsEnding() }
         }
         quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updates.applyAtQuit() }

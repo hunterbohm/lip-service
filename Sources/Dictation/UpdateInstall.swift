@@ -146,7 +146,7 @@ enum UpdateInstall {
     /// Starts the one-shot job that swaps the held update in once this app has quit. With `reopen` it opens the new copy
     /// after, which is a restart for the update; without, the app stays quit, which is a quit the person chose. The job
     /// checks the update's signature and Gatekeeper's verdict again before it swaps.
-    @MainActor static func apply(_ staged: StagedUpdate, reopen: Bool) throws {
+    @MainActor static func apply(_ staged: StagedUpdate, reopen: Bool, quietly: Bool = false) throws {
         let app = Bundle.main.bundleURL
         guard !handedOver, let requirement = requirement(), staged.isStaged(for: app), FileManager.default.fileExists(atPath: staged.app) else {
             throw DictationError("This copy can't update itself. Use Release page.")
@@ -154,7 +154,8 @@ enum UpdateInstall {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let plist = folder.appending(path: "install.plist")
         let job = SignedUpdate.job(label: jobLabel, pid: ProcessInfo.processInfo.processIdentifier, new: URL(fileURLWithPath: staged.app), destination: app,
-                                   log: folder.appending(path: "install.log"), reopen: reopen, requirement: requirement)
+                                   log: folder.appending(path: "install.log"), reopen: reopen, requirement: requirement,
+                                   note: quietly ? LaunchAgent.handOverNote : nil)
         try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: plist, options: .atomic)
         let domain = "gui/\(getuid())"
         // A job left from an earlier try would make this one fail to load.

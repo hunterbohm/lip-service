@@ -65,6 +65,11 @@ private func release(_ tag: String = "v1.0.40", zip: Bool = true) -> Release {
         #expect(!AutoUpdate.installsAtQuit(checkForUpdates: true, installUpdates: true, staged: nil, running: version("1.0.34")))
         #expect(!AutoUpdate.installsAtQuit(checkForUpdates: true, installUpdates: true, staged: held, running: version("1.0.40")))
     }
+
+    @Test func doesNotStartTheInstallJobAtALogoutRestartOrShutdown() {
+        let held = StagedUpdate(version: "1.0.40", app: "/Applications/.lip-service-update.A/Lip Service.app")
+        #expect(!AutoUpdate.installsAtQuit(checkForUpdates: true, installUpdates: true, staged: held, running: version("1.0.34"), systemEnding: true))
+    }
 }
 
 @Suite("Held update") struct StagedUpdateTests {
