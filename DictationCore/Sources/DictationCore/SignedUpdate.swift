@@ -77,37 +77,50 @@ public enum SignedUpdate {
         .merged("/usr/sbin/spctl", ["--assess", "--type", "execute", app.path], timeout: 120)
     }
 
-    /// Run by bash as `bash -c script lip-service-update <pid> <new app> <installed app> <log>`, as a launchd job so it
-    /// outlives the app it waits for. It waits for the app to quit, moves the installed app aside and the new one into
-    /// its place, puts the old one back if that fails, and opens the result. Nothing runs before the app has exited, so
-    /// the swap never rewrites a bundle that is running.
+    /// Run by bash as `bash -c script lip-service-update <pid> <new app> <installed app> <job label> [reopen] [requirement]`,
+    /// as a launchd job so it outlives the app it waits for. It waits for the app to quit, and with a requirement it
+    /// checks the new app's signature and Gatekeeper's verdict once more, since the app may have waited on disk for days.
+    /// Then it moves the installed app aside and the new one into its place, puts the old one back if that fails, and
+    /// opens the result unless `reopen` is 0, which a quit the user asked for is. Nothing runs before the app has
+    /// exited, so the swap never rewrites a bundle that is running.
     public static let installScript = """
-        pid="$1" new="$2" destination="$3" job="$4"
+        pid="$1" new="$2" destination="$3" job="$4" reopen="${5:-1}" requirement="${6:-}"
         set -u
         finish() { /bin/launchctl bootout "gui/$(id -u)/$job" >/dev/null 2>&1 || true; }
         trap finish EXIT
         for _ in $(seq 1 300); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-        if kill -0 "$pid" 2>/dev/null; then printf 'Lip Service did not quit; left it as it is.\\n'; exit 1; fi
+        if kill -0 "$pid" 2>/dev/null; then printf 'Lip Service did not quit; left it as it is.\n'; exit 1; fi
+        if [ -n "$requirement" ]; then
+            if ! { /usr/bin/codesign --verify --deep --strict -R "=$requirement" "$new" && /usr/sbin/spctl --assess --type execute "$new"; } >/dev/null 2>&1; then
+                printf 'The update no longer passes its checks; it was not installed.\n'
+                /bin/rm -rf "$(dirname "$new")"
+                [ "$reopen" = 1 ] && /usr/bin/open "$destination"
+                exit 1
+            fi
+        fi
         aside="$(dirname "$new")/previous.app"
         if /bin/mv "$destination" "$aside"; then
             if /bin/mv "$new" "$destination"; then
-                printf 'Installed.\\n'
+                printf 'Installed.\n'
             else
                 /bin/mv "$aside" "$destination"
-                printf 'Could not move the new app into place; the old one is back.\\n'
+                printf 'Could not move the new app into place; the old one is back.\n'
             fi
         else
-            printf 'Could not move the old app aside.\\n'
+            printf 'Could not move the old app aside.\n'
         fi
-        /usr/bin/open "$destination"
+        [ "$reopen" = 1 ] && /usr/bin/open "$destination"
         [ -d "$destination" ] && /bin/rm -rf "$(dirname "$new")"
+        exit 0
         """
 
-    /// The one-shot launch agent that runs `installScript`.
-    public static func job(label: String, pid: Int32, new: URL, destination: URL, log: URL) -> [String: Any] {
+    /// The one-shot launch agent that runs `installScript`. `reopen` is false for an install at a quit the user chose,
+    /// which leaves the app quit. `requirement` makes the job check the new app again before it swaps.
+    public static func job(label: String, pid: Int32, new: URL, destination: URL, log: URL, reopen: Bool = true, requirement: String? = nil) -> [String: Any] {
         [
             "Label": label,
-            "ProgramArguments": ["/bin/bash", "-c", installScript, "lip-service-update", String(pid), new.path, destination.path, label],
+            "ProgramArguments": ["/bin/bash", "-c", installScript, "lip-service-update", String(pid), new.path, destination.path, label,
+                                 reopen ? "1" : "0", requirement ?? ""],
             "RunAtLoad": true,
             "StandardOutPath": log.path,
             "StandardErrorPath": log.path,

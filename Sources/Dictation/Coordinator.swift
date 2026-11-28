@@ -62,11 +62,12 @@ import os
     /// The call back whose talk is under way, until the result is said or the talk ends.
     private var callInTalk: String?
     private var callObserver: (any NSObjectProtocol)?
+    private var quitObserver: (any NSObjectProtocol)?
 
     init() {
         inserter = Inserter(preferences: preferences)
         usageCount = UsageCount.reporter(preferences: preferences)
-        updates = UpdateNotice(UpdateCheck.checker(preferences: preferences))
+        updates = UpdateNotice(UpdateCheck.checker(preferences: preferences), settings: { [preferences] in preferences.current.settings })
         keyTap = KeyTap(keys: preferences.current.settings.captureKeys, pasteLast: preferences.current.settings.pasteLast)
         engine = SpeechEngine(vocabulary: preferences.current.activeVocabulary)
         bar = Bar(voice: { [microphone, live] in live.talk?.voiceTap ?? microphone.voice })
@@ -159,6 +160,16 @@ import os
                 try? await Task.sleep(for: .seconds(3600))
             }
         }
+        // A downloaded update installs after a long idle stretch, or at the next quit, and never while the app is in use.
+        Task { [unowned self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                updates.tick(busy: busyForUpdate)
+            }
+        }
+        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updates.applyAtQuit() }
+        }
         // First-run setup asks for these from its Permissions step, one at a time.
         if !preferences.needsOnboarding { Microphone.requestAccessIfNeeded() }
         microphone.prepare(preferences.current.settings.microphone)
@@ -191,7 +202,16 @@ import os
         }
         keyTap.pasteLast = new.settings.pasteLast
         if !new.settings.muteWhileDictating { muter.stop() }
+        if old.settings.installUpdates, !new.settings.installUpdates { updates.discardStaged() }
+        if !old.settings.installUpdates, new.settings.installUpdates { Task { [updates] in await updates.stageIfWanted() } }
         render()
+    }
+
+    /// Whether the person is using the app, which holds an update back from restarting it: a dictation or a talk under
+    /// way, a call ringing, an agent draft open, or a window of the app in front.
+    private var busyForUpdate: Bool {
+        keyTap.machine.isCapturing || pending > 0 || toAgent || live.talk != nil || ringing != nil || ghostwriter.isOpen
+            || (NSApp.isActive && NSApp.windows.contains { $0.isVisible && !($0 is NSPanel) })
     }
 
     /// Double-tapping Left Control starts a talk only with the setting on and no dictation key on Left Control.
@@ -595,6 +615,7 @@ import os
             vocabularyToApply = nil
             engine.configure(vocabulary: vocabulary)
         }
+        updates.observe(busy: busyForUpdate)
         let agent = ghostwriter.bar
         keyTap.takesCardKeys = ghostwriter.isOpen
         bar.render(BarState.derive(hotkey: keyTap.machine, words: words, pending: pending, engine: engineStatus,
