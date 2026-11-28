@@ -173,7 +173,7 @@ enum UpdateInstall {
     }
 
     /// A logout, restart or shutdown ends the install job with the session, so the update goes in by one exchange of the
-    /// two apps, made here as the app ends. The new app is checked against the signing requirement first. The old app is
+    /// two apps, made here as the app ends. The new app is checked against the signing requirement and Gatekeeper first. The old app is
     /// left in the staging folder, and the next launch removes it. Does nothing when the volume cannot exchange, and the
     /// update waits for the next quit or idle stretch.
     @MainActor static func exchangeAtShutdown(_ staged: StagedUpdate) {
@@ -188,6 +188,12 @@ enum UpdateInstall {
             log.error("update at shutdown refused: the held copy does not pass its signature check")
             return
         }
+        // The same Gatekeeper verdict the install job asks for, so a release whose notarization was revoked is not installed.
+        let assess = SignedUpdate.assess(new)
+        guard run(assess.executable, assess.arguments, timeout: min(assess.timeout, 10)) == 0 else {
+            log.error("update at shutdown refused: Gatekeeper would not accept the held copy")
+            return
+        }
         if SignedUpdate.exchange(new, withInstalled: app) { handedOver = true } else { log.error("update at shutdown: this volume could not exchange the apps") }
     }
 
@@ -198,6 +204,23 @@ enum UpdateInstall {
         let keep = staged.map { URL(fileURLWithPath: $0.app).deletingLastPathComponent().lastPathComponent }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
         for name in names where name.hasPrefix(stagingPrefix) && name != keep { try? FileManager.default.removeItem(at: parent.appending(path: name)) }
+    }
+
+    /// Runs a tool to its end, or stops it after `timeout` seconds. Its exit status, or -1 when it could not run or timed out.
+    private static func run(_ executable: String, _ arguments: [String], timeout: Double) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let done = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in done.signal() }
+        do { try process.run() } catch { return -1 }
+        if done.wait(timeout: .now() + timeout) == .timedOut {
+            process.terminate()
+            return -1
+        }
+        return process.terminationStatus
     }
 
     private static func launchctl(_ arguments: [String]) -> (status: Int32, text: String) {
