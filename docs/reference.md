@@ -443,7 +443,7 @@ To see the requirement of a build:
 
 ### Releasing
 
-`scripts/release.sh` turns the release tag into a Developer ID signed, Apple-notarized, stapled `Lip-Service-<version>.zip` and uploads it to the tag's GitHub release. It needs a Mac with the "Developer ID Application" certificate in its keychain (`security find-identity -v -p codesigning`), and these values, which it reads under `infisical run --`. Each also reads the same name with `HEREBY_` in place of `LS_`, which is how the shared secret store names them:
+`scripts/release.sh` turns the release tag into a Developer ID signed, Apple-notarized, stapled `Lip-Service-<version>.zip` and uploads it to the tag's GitHub release. It needs a Mac with the "Developer ID Application" certificate in its keychain (`security find-identity -v -p codesigning`), and these values, which it fetches with `secrets get --scope product-hereby` (Infisical's `/cli` tier) when they are not already set. Each also reads the same name with `HEREBY_` in place of `LS_`, which is how the shared secret store names them:
 
 | Name | Value |
 | --- | --- |
@@ -452,7 +452,7 @@ To see the requirement of a build:
 | `LS_NOTARY_KEY`, `LS_NOTARY_KEY_ID`, `LS_NOTARY_ISSUER` | an App Store Connect API key's `.p8` text (line breaks may be stored as `\n`), its key id, and its issuer id |
 | or `LS_NOTARY_PROFILE` | a keychain profile made with `xcrun notarytool store-credentials`, instead of the three above |
 
-To release: bump the version in `Info.plist` through a PR, tag the merged commit `vX.Y.Z`, check out that tag with no uncommitted changes, and run `infisical run --env=prod -- scripts/release.sh`. It builds with `build-app.sh` using the certificate (`LS_SIGN_IDENTITY`), checks the signature against the requirement below, sends the app to Apple and waits for the verdict (minutes), staples the ticket, zips with `ditto -c -k --norsrc --noextattr --keepParent`, unpacks that zip and checks it the way the app will, and uploads it. `--no-upload` stops after writing `dist/release-out/<tag>/Lip-Service-<version>.zip`, and needs no tag. A failed notarization prints Apple's log. Check a build by hand with `spctl --assess --type execute -vv "Lip Service.app"`, which must say `source=Notarized Developer ID`.
+To release: bump the version in `Info.plist` through a PR, tag the merged commit `vX.Y.Z`, check out that tag with no uncommitted changes, and run `scripts/release.sh`. It builds with `build-app.sh` using the certificate (`LS_SIGN_IDENTITY`), checks the signature against the requirement below, sends the app to Apple and waits for the verdict (minutes), staples the ticket, zips with `ditto -c -k --norsrc --noextattr --keepParent`, unpacks that zip and checks it the way the app will, and uploads it. `--no-upload` stops after writing `dist/release-out/<tag>/Lip-Service-<version>.zip`, and needs no tag. A failed notarization prints Apple's log. Check a build by hand with `spctl --assess --type execute -vv "Lip Service.app"`, which must say `source=Notarized Developer ID`.
 
 ### Updating in place
 
