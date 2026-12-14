@@ -48,9 +48,16 @@ import os
     private var fixWatch: Task<Void, Never>?
     /// The word the Learned notice can undo.
     private var learned: Vocabulary.Term?
+    private let fixSuggestions = FixSuggestionStore.shared
+    private var lastField: (target: FocusTarget, inserted: String, start: Int)?
+    /// The audio of the last dictation that failed to transcribe, and where the user was at release. Memory only, and
+    /// only until the next capture starts, so Retry Last Dictation never brings back an old one.
+    private var failedDecode: (recording: Recording, target: FocusTarget)? {
+        didSet { menu.canRetry = failedDecode != nil }
+    }
     private var fnSettingMentioned = false
     /// A vocabulary change waiting for no dictation to be in flight, since the engine rebuilds its rescorer between
-    /// jobs and a release would wait on it. Learning a word saves one at the start of the next capture.
+    /// jobs and a release would wait on it. Adding a word from a fix saves one.
     private var vocabularyToApply: Vocabulary??
     /// The live talk running now, if any. The bar reads its level through this.
     private let live = LiveTalkSlot()
@@ -85,8 +92,31 @@ import os
         }
         if SettingsStore.isReal {
             learnedAlert.onUndo = { [unowned self] term in undoLearned(term) }
-            learnedAlert.start()
+            learnedAlert.onReview = { (NSApp.delegate as? MainWindow)?.openDictionary() }
+            fixSuggestions.onEmpty = { [learnedAlert] in learnedAlert.withdraw() }
+            learnedAlert.withdraw()
+            if preferences.current.settings.learnFixes { learnedAlert.start() }
         }
+        fixSuggestions.onAdded = { [unowned self] term in
+            learned = term
+            show(.learned(term.text))
+        }
+        menu.onPasteOriginal = { [unowned self] text in pasteOriginal(text) }
+        menu.changePronoun = { [unowned self] edit in
+            guard let field = lastField else { return }
+            fixWatch?.cancel()
+            lastField = nil
+            menu.pronounOptions = []
+            guard inserter.changePronoun(edit, target: field.target, inserted: field.inserted, start: field.start) else {
+                show(.failed("Couldn’t safely edit this field. The original text is unchanged."))
+                return
+            }
+            let corrected = (field.inserted as NSString).replacingCharacters(
+                in: NSRange(location: edit.location, length: edit.word.utf16.count), with: edit.replacement)
+            last = Insertion(text: corrected, source: .pasteLast)
+            menu.remember(corrected)
+        }
+        menu.onRetry = { [unowned self] in retryLastDictation() }
         keyTap.onUpdate = { [unowned self] commands, cue in handle(commands, cue: cue) }
         keyTap.onPasteLast = { [unowned self] in pasteLast() }
         keyTap.onCardKey = { [unowned self] key in ghostwriter.cardKey(key) }
@@ -191,6 +221,11 @@ import os
     }
 
     private func apply(_ old: Configuration, _ new: Configuration) {
+        if !old.settings.learnFixes, new.settings.learnFixes, SettingsStore.isReal { learnedAlert.start() }
+        if old.settings.learnFixes, !new.settings.learnFixes {
+            fixWatch?.cancel()
+            fixSuggestions.clear()
+        }
         if old.activeVocabulary != new.activeVocabulary { vocabularyToApply = .some(new.activeVocabulary) }
         if old.settings.captureKeys != new.settings.captureKeys {
             stopPreviews()
@@ -379,6 +414,9 @@ import os
                 fallback = nil
                 words = ""
                 capture += 1
+                failedDecode = nil
+                lastField = nil
+                menu.pronounOptions = []
                 fixWatch?.cancel()
                 preferences.reloadVocabularyIfChanged()
                 do {
@@ -400,18 +438,30 @@ import os
             case .finish:
                 capture += 1
                 stopPreviews()
-                guard let recording = microphone.stop(releasedAt: .now) else {
-                    endAgentCapture()
-                    break
-                }
+                let released = Instant.now
                 if toAgent {
+                    guard let recording = microphone.stop(releasedAt: released) else {
+                        endAgentCapture()
+                        show(.failed(DictationTrouble.noAudio.message))
+                        break
+                    }
                     toAgent = false
                     ghostwriter.finished(recording)
                     break
                 }
                 let target = inserter.releaseTarget()
                 pending += 1
-                Task { await deliver(recording, to: target) }
+                let finished = capture
+                let generation = microphone.captureID
+                Task {
+                    guard let recording = await microphone.finish(releasedAt: released, expectedID: generation) else {
+                        pending -= 1
+                        if capture == finished { show(.failed(DictationTrouble.noAudio.message)) }
+                        render()
+                        return
+                    }
+                    await deliver(recording, to: target, capture: finished)
+                }
             }
         }
         let settings = preferences.current.settings
@@ -487,13 +537,15 @@ import os
     }
 
     /// Second half. The engine's worker transcribes off main, then this resumes on main to remember and insert.
-    private func deliver(_ recording: Recording, to target: FocusTarget) async {
+    /// `capture` is the count when this one finished, so a failure is kept for a retry only while no newer capture began.
+    private func deliver(_ recording: Recording, to target: FocusTarget, capture finished: Int) async {
         let dictation: Dictation
         do {
             dictation = try await engine.dictate(recording)
         } catch {
             pending -= 1
-            show(.failed("Transcription failed: \(error.localizedDescription)"))
+            if capture == finished { failedDecode = (recording, target) }
+            show(.failed(DictationTrouble.decodeFailed(error.localizedDescription).message))
             return
         }
         pending -= 1
@@ -503,7 +555,17 @@ import os
             (waited \(dictation.waited, format: .fixed(precision: 3)), decode \(dictation.decode, format: .fixed(precision: 3)), \
             rescore \(dictation.rescore, format: .fixed(precision: 3)), screen names \(dictation.screenTerms))
             """)
-        guard !dictation.text.isEmpty else { return }
+        await place(dictation, from: recording, at: target, retried: false)
+    }
+
+    /// Remembers the words, then pastes them where the user released the key. A retry, which the user started later from
+    /// the menu, pastes only while focus is still there and never presses Return; otherwise the words wait in the menu.
+    private func place(_ dictation: Dictation, from recording: Recording, at target: FocusTarget, retried: Bool) async {
+        menu.rememberOriginal(dictation.raw)
+        guard !dictation.text.isEmpty else {
+            let heardFiller = !dictation.raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return show(.failed(DictationTrouble.noWords(heardFiller: heardFiller).message))
+        }
         usageCount.used(.dictation)
         let configuration = preferences.current
         var formatted: String?
@@ -515,16 +577,70 @@ import os
             formatted = result.text
             log.info("smart formatting \(result.seconds, format: .fixed(precision: 3)) s")
         }
-        let insertion = Insertion.make(dictation.text, formatted: formatted, app: target.app?.bundleID, configuration: configuration)
+        var insertion = Insertion.make(dictation.text, formatted: formatted, app: target.app?.bundleID, configuration: configuration)
+        if retried { insertion.pressReturn = false }
         last = insertion
         menu.remember(insertion.text)
         if preferences.current.settings.keepHistory { history.add(HistoryEntry(text: insertion.text, audioSeconds: recording.seconds, app: target.app)) }
-        let released = recording.releasedAt
+        if retried, target.element == nil || !target.stillHas(inserter.releaseTarget()) {
+            return show(.failed(DictationTrouble.retryNotPasted.message))
+        }
+        let released = retried ? Instant.now : recording.releasedAt
+        let insertionGeneration = capture
         let outcome = await inserter.insert(insertion, target: target, releasedAt: released,
-                                            onPaste: { [timing] at in timing.record(at - released) }, onLanded: watch)
+                                            onPaste: { [timing] at in if !retried { timing.record(at - released) } },
+                                            onLanded: { pasted in
+                                                guard insertionGeneration == capture, !keyTap.machine.isCapturing else { return }
+                                                if target.element != nil {
+                                                    lastField = (target, pasted.span.inserted, pasted.span.location)
+                                                    menu.pronounOptions = PronounEdit.choices(in: pasted.span.inserted)
+                                                }
+                                                if preferences.current.settings.learnFixes { watch(pasted) }
+                                            },
+                                            onUnconfirmed: { show(.failed(DictationTrouble.pasteUnconfirmed.message)) })
         if case .copied(let reason) = outcome {
             log.info("copied instead of pasting: \(String(describing: reason), privacy: .public)")
             show(.copied(reason))
+        }
+    }
+
+    /// Retry Last Dictation in the menu bar: the kept audio once more. It goes back in the slot if it fails again and
+    /// no capture began meanwhile.
+    private func retryLastDictation() {
+        guard let failed = failedDecode else { return }
+        failedDecode = nil
+        let started = capture
+        pending += 1
+        render()
+        Task { [unowned self] in
+            let dictation: Dictation
+            do {
+                dictation = try await engine.dictate(failed.recording)
+            } catch {
+                pending -= 1
+                if capture == started { failedDecode = failed }
+                return show(.failed(DictationTrouble.decodeFailed(error.localizedDescription).message))
+            }
+            pending -= 1
+            render()
+            log.info("retried a failed dictation")
+            await place(dictation, from: failed.recording, at: failed.target, retried: true)
+        }
+    }
+
+    /// Paste Original in the menu bar: what the model heard, before cleanup and formatting, wherever focus is now. With
+    /// Lip Service's own window in front there is no field to paste into, so it is copied instead.
+    private func pasteOriginal(_ text: String) {
+        let insertion = Insertion(text: text, source: .pasteLast)
+        Task {
+            let target = inserter.releaseTarget()
+            if target.pid == ProcessInfo.processInfo.processIdentifier {
+                inserter.copy(text)
+                return show(.copied(.noTextField))
+            }
+            let outcome = await inserter.insert(insertion, target: target, releasedAt: .now,
+                                                onUnconfirmed: { show(.failed(DictationTrouble.pasteUnconfirmed.message)) })
+            if case .copied(let reason) = outcome { show(.copied(reason)) }
         }
     }
 
@@ -556,23 +672,19 @@ import os
 
     private func learn(from watch: FixWatch, ended: String) {
         preferences.reloadVocabularyIfChanged()
-        var vocabulary = preferences.current.vocabulary
+        let vocabulary = preferences.current.vocabulary
         guard preferences.current.settings.learnFixes else { return }
         guard let term = FixLearning.learn(from: watch.span, now: watch.settled, vocabulary: vocabulary, isWord: Spelling.isWord) else {
             let found = watch.settled == watch.span.value ? "no settled edit"
                 : FixLearning.fix(of: watch.span, now: watch.settled) == nil ? "not a one-word fix" : "word not learnable"
             return log.info("fix watch ended, \(ended, privacy: .public): \(found, privacy: .public)")
         }
-        do {
-            try vocabulary.save(term, replacing: nil)
-            try preferences.saveVocabulary(vocabulary)
-        } catch {
-            return log.error("could not learn a word: \(error.localizedDescription, privacy: .public)")
+        // Nothing is saved here: the word waits for Add in the menu bar or the Dictionary page.
+        guard fixSuggestions.propose(term, vocabulary: vocabulary) else {
+            return log.info("fix watch ended, \(ended, privacy: .public): word already waiting or ignored")
         }
-        log.info("fix watch ended, \(ended, privacy: .public): learned a word")
-        learned = term
-        show(.learned(term.text))
-        if SettingsStore.isReal { learnedAlert.show(term) }
+        log.info("fix watch ended, \(ended, privacy: .public): suggested a word")
+        if SettingsStore.isReal { learnedAlert.suggest() }
     }
 
     /// Takes the word out again, unless it was edited since.

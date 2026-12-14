@@ -116,6 +116,11 @@ enum PageSheet: Equatable { case agents, voice, apps }
         return false
     }
 
+    func openDictionary() {
+        state.page = .dictionary
+        openWindow(nil)
+    }
+
     @objc func openWindow(_ sender: Any?) {
         let window = window ?? makeWindow()
         self.window = window

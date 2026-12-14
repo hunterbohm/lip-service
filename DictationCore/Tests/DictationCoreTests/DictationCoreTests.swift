@@ -79,13 +79,11 @@ private func press(_ inputs: [KeyInput], timing: HotkeyTiming = HotkeyTiming()) 
         #expect(held.handle(.otherKey(t(1), isEscape: true), timing: timing) == HotkeyStep([.cancel]))
     }
 
-    @Test func captureFinishesItselfAtMaxCapture() {
-        var timing = HotkeyTiming()
-        timing.maxCapture = 10
-        #expect(press([.hotkeyDown(t(0)), .tick(t(0.12)), .tick(t(9.9))], timing: timing).commands == [.start])
-        #expect(press([.hotkeyDown(t(0)), .tick(t(0.12)), .tick(t(10))], timing: timing) == (.awaitingRelease, [.start, .finish]))
-        let handsFree: [KeyInput] = [.hotkeyDown(t(0)), .hotkeyUp(t(0.1)), .hotkeyDown(t(0.3)), .hotkeyUp(t(0.4)), .tick(t(10))]
-        #expect(press(handsFree, timing: timing) == (.idle, [.start, .finish]))
+    @Test func captureHasNoTimeLimit() {
+        let hold: [KeyInput] = [.hotkeyDown(t(0)), .tick(t(0.12))]
+        #expect(press(hold + [.tick(t(601)), .tick(t(3_600)), .tick(t(36_000))]) == (.pressed(since: t(0), shown: true), [.start]))
+        let handsFree: [KeyInput] = [.hotkeyDown(t(0)), .hotkeyUp(t(0.1)), .hotkeyDown(t(0.3)), .hotkeyUp(t(0.4))]
+        #expect(press(handsFree + [.tick(t(601)), .tick(t(7_200))]) == (.handsFree(captureStart: t(0)), [.start]))
     }
 
     @Test func abortWhileHeldWaitsForTheReleaseAndStartsNothingNew() {
@@ -510,9 +508,29 @@ private final class FakePasteboard: Pasteboard {
 
     @Test func pastesWhenNothingStandsInTheWay() {
         #expect(InsertDecision.decide(ready) == .paste)
-        var atLimit = ready
-        atLimit.waited = InsertDecision.maxWait
-        #expect(InsertDecision.decide(atLimit) == .paste)
+    }
+
+    @Test(arguments: [10.0, 10.01, 60.0, 3600.0])
+    func pastesNoMatterHowLongTheWordsTook(waited: Double) {
+        var c = ready
+        c.waited = waited
+        #expect(InsertDecision.decide(c) == .paste)
+    }
+
+    @Test(arguments: [0.3, 10.01, 60.0, 3600.0])
+    func aLongWaitStillCopiesWhenSomethingElseStandsInTheWay(waited: Double) {
+        var c = ready
+        c.waited = waited
+        c.sameFocus = false
+        #expect(InsertDecision.decide(c) == .copyOnly(.focusMoved))
+        c = ready
+        c.waited = waited
+        c.trusted = false
+        #expect(InsertDecision.decide(c) == .copyOnly(.notTrusted))
+        c = ready
+        c.waited = waited
+        c.secureInput = true
+        #expect(InsertDecision.decide(c) == .copyOnly(.secureInput))
     }
 
     @Test func copiesForEachReason() {
@@ -525,9 +543,6 @@ private final class FakePasteboard: Pasteboard {
         c = ready
         c.sameFocus = false
         #expect(InsertDecision.decide(c) == .copyOnly(.focusMoved))
-        c = ready
-        c.waited = 10.5
-        #expect(InsertDecision.decide(c) == .copyOnly(.waitedTooLong))
     }
 }
 
@@ -646,7 +661,7 @@ private final class FakePasteboard: Pasteboard {
     @Test func aCopiedToastSaysWhyItCouldNotPaste() {
         #expect(BarNotice.copied(.secureInput).title == "Copied. Press ⌘V to paste.")
         #expect(BarNotice.copied(.secureInput).detail == "A password field doesn't allow pasting.")
-        #expect(BarNotice.copied(.focusMoved).detail != BarNotice.copied(.waitedTooLong).detail)
+        #expect(BarNotice.copied(.focusMoved).detail != BarNotice.copied(.secureInput).detail)
         #expect(BarNotice.copied(.notTrusted).tone == .info)
     }
 }

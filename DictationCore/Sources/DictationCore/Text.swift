@@ -172,14 +172,15 @@ public struct AliasRules: Sendable {
 public enum PunctuationRestore {
     private static let trailingMarks: Set<Character> = [",", ".", ";", ":", "!", "?"]
 
-    /// Aligns raw and boosted words on unchanged words (longest common subsequence over lowercased letters and
-    /// digits). Each gap between anchors is one replacement. If its last raw word ends in punctuation and its
-    /// last boosted word does not, the punctuation moves over.
+    /// Aligns raw and boosted words on unchanged words, compared by lowercased letters and digits (`WordAlignment`,
+    /// which stays bounded on long recordings). Each gap between anchors is one replacement. If its last raw word
+    /// ends in punctuation and its last boosted word does not, the punctuation moves over.
     public static func restore(raw: String, boosted: String) -> String {
         let rawWords = raw.split(whereSeparator: \.isWhitespace).map(String.init)
         var words = boosted.split(whereSeparator: \.isWhitespace).map(String.init)
         var previous = (raw: 0, boosted: 0)
-        for anchor in commonWords(rawWords.map(key), words.map(key)) + [(rawWords.count, words.count)] {
+        let anchors = WordAlignment.commonWords(rawWords.map(key), words.map(key), emptyMatches: true)
+        for anchor in anchors + [(rawWords.count, words.count)] {
             if anchor.0 > previous.raw, anchor.1 > previous.boosted {
                 let marks = String(rawWords[anchor.0 - 1].reversed().prefix { trailingMarks.contains($0) }.reversed())
                 if !marks.isEmpty, let last = words[anchor.1 - 1].last, !trailingMarks.contains(last) {
@@ -193,29 +194,6 @@ public enum PunctuationRestore {
 
     private static func key(_ word: String) -> String {
         String(word.lowercased().filter { $0.isLetter || $0.isNumber })
-    }
-
-    /// Index pairs of one longest common subsequence, in order.
-    private static func commonWords(_ a: [String], _ b: [String]) -> [(Int, Int)] {
-        var lengths = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in stride(from: a.count - 1, through: 0, by: -1) {
-            for j in stride(from: b.count - 1, through: 0, by: -1) {
-                lengths[i][j] = a[i] == b[j] ? lengths[i + 1][j + 1] + 1 : max(lengths[i + 1][j], lengths[i][j + 1])
-            }
-        }
-        var pairs: [(Int, Int)] = []
-        var (i, j) = (0, 0)
-        while i < a.count, j < b.count {
-            if a[i] == b[j] {
-                pairs.append((i, j))
-                (i, j) = (i + 1, j + 1)
-            } else if lengths[i + 1][j] >= lengths[i][j + 1] {
-                i += 1
-            } else {
-                j += 1
-            }
-        }
-        return pairs
     }
 }
 

@@ -17,6 +17,16 @@ import DictationCore
     private var engineStatus = EngineStatus.loading(.compiling)
     private var keyTapRunning = false
     private var waiting = 0
+    /// What the speech model heard for the last dictation, before cleanup and formatting. Memory only.
+    private var original: String?
+    /// Whether a dictation that failed to transcribe can be tried again. Only until the next capture starts.
+    var canRetry = false
+    var pronounOptions: [PronounEdit] = []
+    var changePronoun: (PronounEdit) -> Void = { _ in }
+    /// Pastes `original` where focus is now.
+    var onPasteOriginal: (String) -> Void = { _ in }
+    var onRetry: () -> Void = {}
+    private let suggestions = FixSuggestionStore.shared
 
     init(preferences: Preferences, engine: SpeechEngine, inserter: Inserter, updates: UpdateNotice, pool: AgentPool) {
         (self.preferences, self.engine, self.inserter, self.updates, self.pool) = (preferences, engine, inserter, updates, pool)
@@ -30,6 +40,11 @@ import DictationCore
     func remember(_ text: String) {
         recents.insert(text, at: 0)
         if recents.count > Self.recentLimit { recents.removeLast(recents.count - Self.recentLimit) }
+    }
+
+    /// The model's own words for the dictation just remembered, or nil to forget the last ones.
+    func rememberOriginal(_ text: String?) {
+        original = text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
     }
 
     func show(engine: EngineStatus, keyTapRunning: Bool, waiting: Int) {
@@ -82,6 +97,33 @@ import DictationCore
             recentMenu.addItem(recent)
         }
         menu.addItem(submenu("Recent Dictations", recentMenu))
+        let pasteOriginal = ActionItem("Paste Original") { [weak self] in
+            guard let self, let original else { return }
+            onPasteOriginal(original)
+        }
+        pasteOriginal.toolTip = "What the speech model heard before cleanup."
+        pasteOriginal.isEnabled = original != nil
+        menu.addItem(pasteOriginal)
+        if !pronounOptions.isEmpty {
+            let options = NSMenu()
+            for edit in pronounOptions {
+                options.addItem(ActionItem(edit.preview) { [weak self] in self?.changePronoun(edit) })
+            }
+            menu.addItem(submenu("Fix I / it", options))
+        }
+        if canRetry { menu.addItem(ActionItem("Retry Last Dictation") { [weak self] in self?.onRetry() }) }
+        suggestions.refresh(preferences: preferences)
+        if !suggestions.waiting.isEmpty {
+            let fixMenu = NSMenu()
+            for term in suggestions.waiting {
+                fixMenu.addItem(disabled(term.aliases.isEmpty ? term.text : "\(term.text) (heard as \(term.aliases.joined(separator: ", ")))"))
+                fixMenu.addItem(ActionItem("Add to Dictionary") { [suggestions, preferences] in suggestions.add(term, preferences: preferences) })
+                fixMenu.addItem(ActionItem("Ignore") { [suggestions] in suggestions.ignore(term.text) })
+                fixMenu.addItem(.separator())
+            }
+            fixMenu.removeItem(at: fixMenu.numberOfItems - 1)
+            menu.addItem(submenu("Words From Your Fixes (\(suggestions.waiting.count))", fixMenu))
+        }
 
         let hotkeyMenu = NSMenu()
         for shortcut in configuration.settings.hotkeys { hotkeyMenu.addItem(disabled(shortcut.title)) }

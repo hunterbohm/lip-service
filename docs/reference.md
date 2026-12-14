@@ -13,6 +13,16 @@ Everything runs on the Mac. Parakeet TDT v2, through [FluidAudio](https://github
 - A tap shorter than 0.3 s does nothing. A shortcut such as fn+Delete is not a dictation. Another key pressed while you hold a dictation key cancels it.
 - To paste your last dictation again, press Control+Command+V, or the shortcut you set, in any app. Before your first dictation the bar says so.
 
+There is no timed stop. End a hands-free recording explicitly. Audio stays in memory, so long recordings use more memory and take longer to process. Lip Service waits briefly at release for the last microphone buffer and trims audio after release. If the microphone never delivers audio, Lip Service retries once and reports a second failure.
+
+Lip Service pastes when the text is ready, even after a long wait. It checks the foreground app and compares the focused fields when both are available. Some apps expose only the app. After a paste, Lip Service can check the text in readable fields and warn if the words did not appear. It never automatically repeats the paste.
+
+The menu bar offers ways to recover or correct a dictation.
+
+- **Paste Original** uses the speech model's first transcript, before corrections and formatting.
+- **Retry Last Dictation** appears after a transcription error. The audio stays in memory until another capture starts. A retry never presses Return. If the original field cannot be confirmed, find the result in **Recent Dictations**.
+- **Fix I / it** lets you choose a single occurrence in a verified paste. It checks the original field, inserted words and cursor before editing. It never teaches the dictionary a rule.
+
 ## The bar
 
 While you speak, a small dark bar at the edge of the screen shows one line of 24 braille cells in sky blue: a scrolling scope of your voice. Each column is about 58 ms of your voice and as tall as your voice was in it. New columns come in at the right and old ones scroll off the left. Silence is a flat line of low dots, never blank. The bar is the same size the whole time, and it shows no words. The scope scales itself to your voice and the room from the last few seconds, so a quiet voice moves it as much as a loud one, and a quiet room keeps it low. It spans the 24 dB below your loudest recent sound, never reaching down to within 5 dB of the room, so each syllable changes a column's height and a pause drops it. It follows the voice live: the microphone is measured every 10 ms, and the newest column rises within a few hundredths of a second of the sound. The text that gets inserted is transcribed again from the whole recording when you let go, with your vocabulary.
@@ -23,7 +33,7 @@ When you let go, the line goes dim and one blue cell sweeps along it, to the end
 
 Short messages appear just above the bar, or below it when the bar is at the top of the screen. Each has a title, a second line that says why, and an icon that is green for information, amber for a problem Lip Service works around, and red for a failure:
 
-- **Copied. Press ⌘V to paste.** Lip Service could not paste, so the text is on the clipboard. The second line says why: Accessibility access is off, a password field has secure input on, focus moved to another app or field before the text was ready, or the text waited more than 10 s for the model.
+- **Copied. Press ⌘V to paste.** Lip Service could not paste, so the text is on the clipboard. The second line explains whether Accessibility access is off, secure input is on, focus moved, or the paste keystroke failed.
 - **_Name_ isn't connected.** _Name_ is the microphone you chose. It is unplugged, so dictations use the system default until it is back, and the second line names the one in use. It shows on the first dictation without it, and again only if it comes back and goes missing later.
 - **Nothing to paste yet** appears for the paste shortcut before your first dictation.
 - **Learned _word_** appears when Lip Service added a word from your fix to the dictionary. **Undo** takes it out again.
@@ -120,6 +130,8 @@ From that text it takes up to 30 names, nearest the cursor first: capitalized wo
 
 Names from the screen use the boosting model, so they work when **Vocabulary boost** is on and your dictionary has at least one word. The rescorer for them is built on its own while you hold the key. If it is not ready when you let go, that dictation uses your vocabulary alone, and names that arrive after you let go are dropped, so they never add to the wait after you release. On the mini, with 0.3 s holds, the time from release to text was the same with and without 30 names on screen.
 
+Vocabulary suggestions must resemble the words the speech model heard or match a spelling you supplied. Screen names face a stricter similarity check. When the model is unsure about a standalone “I” or “it”, two local replays at different speeds can check that word. Both must agree on the alternative, its timing and nearby words, with a gain in confidence. Long recordings replay short sections around the uncertain words.
+
 ## Smart formatting
 
 With **Smart formatting** on, which it is at first, Lip Service adds paragraph breaks, numbered and bulleted lists, quotation marks, and line breaks in emails where they fit. You don't need to say "new paragraph" or "quote". It works from what you said, how long you paused between words, and the kind of app the text goes into: Messages, Work chat, Email, AI and code, or Everything else, as set on the **Profiles** page.
@@ -136,9 +148,9 @@ A model you trained yourself, with the same files, goes in `Formatter-local` in 
 
 ## Learn from your fixes
 
-With **Learn from your fixes** on, which it is at first, Lip Service notices when you correct a word it typed. After it pastes into a field that shows its text to Accessibility, it remembers the field's text and where the dictation sits, then reads the field four times a second while you edit. It stops when the field empties, as when you send a chat message, when the field goes away, when you start your next dictation, or a minute after the paste, and looks at the last text that held still for a second, so a word you are halfway through typing when you press Return teaches nothing. If the only change is one word of the dictation replaced by another, with a word of the dictation still next to it, it adds your word to the dictionary, and the bar shows **Learned _word_** with an **Undo** button. That notice stays up through the start of the next dictation. A field whose whole text was replaced, such as a sent message followed by a new one, teaches nothing. The dictionary change takes effect once no dictation is in progress.
+With **Learn from your fixes** on, which it is at first, Lip Service notices when you correct a word it typed. After it pastes into a field that shows its text to Accessibility, it remembers the field's text and where the dictation sits, then reads the field four times a second while you edit. It stops when the field empties, as when you send a chat message, when the field goes away, when you start your next dictation, or a minute after the paste, and looks at the last text that held still for a second, so a word you are halfway through typing when you press Return teaches nothing. A single word changed next to an unchanged word can become a suggestion. Choose **Add** or **Ignore** on the **Dictionary** page or under **Words From Your Fixes** in the menu bar. A notification opens the Dictionary without displaying the spelling. Suggestions stay in memory and expire when you quit. **Undo** on the bar removes a word you accepted. A field whose whole text was replaced, such as a sent message followed by a new one, teaches nothing. The dictionary change takes effect once no dictation is in progress.
 
-It learns only when the new word looks or sounds like the old one, has at least three letters, is not a common English word, and is not in the dictionary already. A change of capitals only, a rewrite of several words, or a change outside the dictation teaches nothing. The old word is kept as a misheard spelling only when macOS's spell checker does not know it, so a real word, such as "more" fixed to "Moore", is never replaced in later dictations. A dictation sent with **Press Return after the text goes in** is not watched, and neither is a snippet. Fields longer than 20,000 characters are not read, and neither are fields in the password apps listed under names from the screen. Nothing leaves your Mac.
+It suggests a word only when the new word looks or sounds like the old one, has at least three letters, is not a common English word, and is not in the dictionary already. A change of capitals only, a rewrite of several words, or a change outside the dictation teaches nothing. The old word is kept as a misheard spelling only when macOS's spell checker does not know it, so a real word, such as "more" fixed to "Moore", is never replaced in later dictations. A dictation sent with **Press Return after the text goes in** is not watched, and neither is a snippet. Fields longer than 20,000 characters are not read, and neither are fields in the password apps listed under names from the screen. Nothing leaves your Mac.
 
 ## Snippets
 

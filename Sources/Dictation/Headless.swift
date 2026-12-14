@@ -508,6 +508,8 @@ enum Headless {
                                "waited_s": dictation.waited, "decode_s": dictation.decode,
                                "rescore_s": dictation.rescore, "finish_s": dictation.finish,
                                "screen_terms": dictation.screenTerms,
+                               "pronoun_windows": dictation.pronounWindows,
+                               "last_pronoun_window_end_s": dictation.lastPronounWindowEnd,
                                "tokens": dictation.tokens.map { [$0.text, $0.start, $0.end] as [Any] }]) { old, _ in old }
                 } catch {
                     failures += 1
@@ -544,9 +546,10 @@ enum Headless {
             sounds.play(.start)
             try? await Task.sleep(for: .seconds(max(0, options.hold - 0.12)))
             let ready = microphone.firstAudio.map { $0 - started }
-            let audio = microphone.stop(releasedAt: .now)?.seconds ?? 0
+            let released = Instant.now
+            let audio = await microphone.finish(releasedAt: released)?.seconds ?? 0
             sounds.play(.stop)
-            let held = Instant.now - started
+            let held = released - started
             var row: [String: Any] = ["round": round, "held": held, "audio": audio, "lost": held - audio,
                                       "source": source.map { String(describing: $0) } ?? "none",
                                       "kept": microphone.enginesKept, "rss": (residentMegabytes * 10).rounded() / 10]
