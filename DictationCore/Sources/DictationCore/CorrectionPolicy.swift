@@ -155,7 +155,7 @@ public struct CorrectionPolicy: Sendable {
         if compact == entry.compact || entry.aliasCompacts.contains(compact) { return true }
         // A contraction is everyday speech. Only an exact spelling above may replace it.
         if heard.contains(where: Self.isContraction) { return false }
-        if Self.soundKey(compact) == entry.sound { return true }
+        if entry.source == .saved, Self.soundKey(compact) == entry.sound { return true }
         // Two distinctive components of a saved compound can differ by one sound.
         // Never apply this exception to a screen hint, contraction or short phrase.
         if entry.source == .saved, entry.words.count == 1, heard.count == 2,
@@ -170,6 +170,7 @@ public struct CorrectionPolicy: Sendable {
             let a = Self.compact(heardWord), b = Self.compact(termWord)
             if a == b { return true }
             guard !a.isEmpty, !b.isEmpty, !CommonWords.contains(a) else { return false }
+            if entry.source == .screen { return Self.similarity(a, b) >= floor }
             let (soundA, soundB) = (Self.soundKey(a), Self.soundKey(b))
             guard soundA.first == soundB.first else { return false }
             return max(Self.similarity(a, b), Self.similarity(soundA, soundB)) >= floor

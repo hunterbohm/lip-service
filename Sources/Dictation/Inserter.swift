@@ -119,7 +119,7 @@ struct FocusTarget {
     /// `onUnconfirmed` runs when the paste went out but its words never showed in a plain text field that reads fine,
     /// whether or not Learn from your fixes is on. Nothing is pasted again and the user's clipboard still comes back,
     /// so the caller only tells the user where the words are.
-    func insert(_ insertion: Insertion, target: FocusTarget, releasedAt: Instant,
+    func insert(_ insertion: Insertion, target: FocusTarget, releasedAt: Instant, verbatim: Bool = false,
                 onPaste: (Instant) -> Void = { _ in }, onLanded: (Pasted) -> Void = { _ in },
                 onUnconfirmed: () -> Void = {}) async -> InsertOutcome {
         exposeAccessibility(pid: target.pid)
@@ -132,7 +132,7 @@ struct FocusTarget {
             return .copied(reason)
         case .paste:
             let configuration = preferences.current
-            let fitted = configuration.settings.smartSpacing && insertion.source != .snippet && insertion.source != .agentDraft
+            let fitted = !verbatim && configuration.settings.smartSpacing && insertion.source != .snippet && insertion.source != .agentDraft
                 ? SmartSpacing.adjust(insertion.text, after: focus.textBeforeCursor(),
                                       properNouns: configuration.vocabulary.terms.map(\.text) + Cleanup.calendarNames)
                 : insertion.text
@@ -150,7 +150,9 @@ struct FocusTarget {
                 // Return goes where the paste went: a field read only at paste time becomes the one Return checks.
                 var pasteTarget = target
                 if target.element == nil, let element = focus.element { pasteTarget.element = element }
-                if PressReturn.allows(returnCheck(pasteTarget, pasteSeen: landed != nil, pastedAt: pasted)) {
+                // A readable field still showing an old draft must never submit it.
+                if (landed != nil || landing?.lastValue == nil),
+                   PressReturn.allows(returnCheck(pasteTarget, pasteSeen: landed != nil, pastedAt: pasted)) {
                     _ = Self.post(kVK_Return, flags: [])
                 } else {
                     Self.log.info("Press Return skipped")

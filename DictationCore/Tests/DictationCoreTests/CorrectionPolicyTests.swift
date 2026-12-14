@@ -72,6 +72,11 @@ import Testing
         #expect(Self.policy.vet(raw: "open Obsidien today", boosted: "open Obsidian today") == "open Obsidian today")
     }
 
+    @Test func aScreenHomophoneCannotOverrideTheTranscript() {
+        let screen = CorrectionPolicy(vocabulary: nil, screenNames: ["Codex"])
+        #expect(screen.vet(raw: "Check the codecs", boosted: "Check the Codex") == nil)
+    }
+
     @Test func screenNamesNeedACloserMatch() {
         #expect(Self.withScreen.vet(raw: "ask Rowen", boosted: "ask Rowan") == nil)
         #expect(Self.withScreen.vet(raw: "ask rowan", boosted: "ask Rowan") == "ask Rowan")

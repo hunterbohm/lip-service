@@ -638,7 +638,7 @@ import os
                 inserter.copy(text)
                 return show(.copied(.noTextField))
             }
-            let outcome = await inserter.insert(insertion, target: target, releasedAt: .now,
+            let outcome = await inserter.insert(insertion, target: target, releasedAt: .now, verbatim: true,
                                                 onUnconfirmed: { show(.failed(DictationTrouble.pasteUnconfirmed.message)) })
             if case .copied(let reason) = outcome { show(.copied(reason)) }
         }

@@ -382,14 +382,13 @@ private struct Worker {
         let decoded = Instant.now
         var boosted: String?
         if let booster, let logProbs = await logProbs { boosted = booster.rescore(result, with: logProbs) }
-        // A short recording replays whole, so a dictionary substitution may have moved word boundaries and the two
-        // speculative edits never stack. A long one replays a window around each pronoun, and a pronoun lands
-        // only where no dictionary edit touched its neighbors. Paste Original keeps the first decode either way.
+        // Use local alignment even on short clips when a dictionary edit may have moved word boundaries.
+        // A pronoun edit lands only if the neighboring words still match.
         let whole = samples.count <= Int(PronounCheck.wholeReplaySeconds * Recording.sampleRate)
         var pronouns = PronounCheck.Outcome()
         if whole, boosted == nil {
             boosted = await checkPronoun(result, samples: samples)
-        } else if !whole {
+        } else {
             pronouns = await checkPronouns(result, samples: samples)
         }
         let rescored = Instant.now
