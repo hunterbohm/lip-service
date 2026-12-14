@@ -136,22 +136,23 @@ struct FocusTarget {
                 ? SmartSpacing.adjust(insertion.text, after: focus.textBeforeCursor(),
                                       properNouns: configuration.vocabulary.terms.map(\.text) + Cleanup.calendarNames)
                 : insertion.text
+            let field = focus.isReadable ? focus.element.map(Field.init) : nil
+            let before = insertion.pressReturn ? field?.read(until: .now + 0.08) : nil
             let pasted = Instant.now
             guard let ticket = transaction.paste(fitted, on: pasteboard, post: { Self.post(kVK_ANSI_V, flags: .maskCommand) }) else {
                 return .copied(.keystrokeFailed)
             }
             onPaste(Instant.now)
-            let field = focus.isReadable ? focus.element.map(Field.init) : nil
             let learns = insertion.source == .dictation && !insertion.pressReturn && configuration.settings.learnFixes
             if insertion.pressReturn {
-                let landing = await field?.watchLanding(fitted, until: pasted + (PressReturn.deadline - Self.returnCheckTime))
+                let landing = await field?.watchLanding(fitted, until: pasted + (PressReturn.deadline - Self.returnCheckTime), before: before)
                 let landed = landing?.seen
                 if landed == nil { try? await Task.sleep(for: .seconds(max(0, Self.unseenPaste - (Instant.now - pasted)))) }
                 // Return goes where the paste went: a field read only at paste time becomes the one Return checks.
                 var pasteTarget = target
                 if target.element == nil, let element = focus.element { pasteTarget.element = element }
                 // A readable field still showing an old draft must never submit it.
-                if (landed != nil || landing?.lastValue == nil),
+                if (landed != nil || (before == nil && landing?.lastValue == nil)),
                    PressReturn.allows(returnCheck(pasteTarget, pasteSeen: landed != nil, pastedAt: pasted)) {
                     _ = Self.post(kVK_Return, flags: [])
                 } else {
@@ -294,14 +295,14 @@ extension Field {
 
     /// `waitForText`, keeping what the field showed when the text never arrived, so a caller can tell a field that
     /// read fine without the words from one that could not be read.
-    func watchLanding(_ text: String, until deadline: Instant, retryingFailedReads: Bool = false) async -> Landing {
+    func watchLanding(_ text: String, until deadline: Instant, retryingFailedReads: Bool = false, before: Contents? = nil) async -> Landing {
         var lastValue: String?
         while Instant.now < deadline {
             guard let contents = await contents(until: deadline) else {
                 if retryingFailedReads { try? await Task.sleep(for: .milliseconds(15)); continue }
                 break
             }
-            if contents.endsAtCursor(with: text) { return Landing(seen: contents, lastValue: contents.value) }
+            if contents.value != before?.value, contents.endsAtCursor(with: text) { return Landing(seen: contents, lastValue: contents.value) }
             lastValue = contents.value
             try? await Task.sleep(for: .milliseconds(15))
         }

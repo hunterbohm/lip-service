@@ -77,6 +77,11 @@ import Testing
         #expect(screen.vet(raw: "Check the codecs", boosted: "Check the Codex") == nil)
     }
 
+    @Test func screenNamesCannotJoinUnrelatedWords() {
+        let screen = CorrectionPolicy(vocabulary: nil, screenNames: ["LogIn"])
+        #expect(screen.vet(raw: "Keep the log in the drawer", boosted: "Keep the LogIn the drawer") == nil)
+    }
+
     @Test func screenNamesNeedACloserMatch() {
         #expect(Self.withScreen.vet(raw: "ask Rowen", boosted: "ask Rowan") == nil)
         #expect(Self.withScreen.vet(raw: "ask rowan", boosted: "ask Rowan") == "ask Rowan")

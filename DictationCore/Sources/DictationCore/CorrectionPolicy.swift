@@ -152,6 +152,7 @@ public struct CorrectionPolicy: Sendable {
     func matches(heard: [String], entry: Entry) -> Bool {
         let compact = Self.compact(heard.joined())
         guard !compact.isEmpty else { return false }
+        if entry.source == .screen, heard.count != entry.words.count { return false }
         if compact == entry.compact || entry.aliasCompacts.contains(compact) { return true }
         // A contraction is everyday speech. Only an exact spelling above may replace it.
         if heard.contains(where: Self.isContraction) { return false }
