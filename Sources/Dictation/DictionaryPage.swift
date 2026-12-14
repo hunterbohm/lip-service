@@ -4,6 +4,7 @@ import SwiftUI
 
 struct DictionaryPage: View {
     let preferences: Preferences
+    var suggestions = FixSuggestionStore.shared
     @State private var draft: TermDraft?
     @State private var snippetDraft: Snippet?
     @State private var saveError: String?
@@ -35,8 +36,20 @@ struct DictionaryPage: View {
                         Notice(tone: .warning, title: "Line \(issue.line) of the vocabulary file is skipped", detail: issue.message)
                     }
                     if let saveError { Notice(tone: .failure, title: "Could not save the vocabulary file", detail: saveError) }
+                    // A word from a fix waits here for a yes; nothing is saved until Add.
+                    ForEach(suggestions.waiting, id: \.text) { term in
+                        Notice(tone: .info, title: "Add \(term.text)?",
+                               detail: term.aliases.isEmpty ? "You fixed this word."
+                                   : "You fixed \(term.aliases.joined(separator: ", ")) to this.") {
+                            Button("Ignore") { suggestions.ignore(term.text) }
+                                .buttonStyle(DarkButtonStyle())
+                            Button("Add") { saveError = suggestions.add(term, preferences: preferences) }
+                                .buttonStyle(DarkButtonStyle(kind: .prominent))
+                        }
+                    }
                 }
-                .padding(.bottom, configuration.settings.vocabularyEnabled && configuration.issues.isEmpty && saveError == nil ? 0 : 18)
+                .padding(.bottom, configuration.settings.vocabularyEnabled && configuration.issues.isEmpty && saveError == nil
+                         && suggestions.waiting.isEmpty ? 0 : 18)
                 if terms.isEmpty {
                     Text("No words yet. Add the names you say often.")
                         .font(.system(size: 15))
@@ -61,13 +74,14 @@ struct DictionaryPage: View {
                             detail: "When you start talking, Lip Service reads the names in the window you're in so it spells them right. Nothing leaves your Mac.")
                     .padding(.bottom, 16)
                 SettingLine(title: "Learn from your fixes", isOn: preferences.binding(\.learnFixes),
-                            detail: "When you correct one word Lip Service typed, your spelling goes into the dictionary. Nothing leaves your Mac.")
+                            detail: "When you correct one word Lip Service typed, it asks before your spelling goes into the dictionary. Nothing leaves your Mac.")
                     .padding(.bottom, 36)
                 SnippetSection(snippets: configuration.settings.snippets, edit: { snippetDraft = $0 },
                                delete: { snippet in preferences.change { $0.snippets.removeAll { $0.id == snippet.id } } })
             }
             .page()
         }
+        .onAppear { suggestions.refresh(preferences: preferences) }
         .sheet(item: $draft) { draft in
             TermEditor(draft: draft, save: save)
         }

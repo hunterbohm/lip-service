@@ -56,6 +56,29 @@ private func scores(_ flat: [Double]) -> WordScores {
         }
     }
 
+    @Test func longRepeatedTextKeepsTimingPastCorrections() throws {
+        var words = Array(repeating: "sample", count: 10_000)
+        words[5_000] = "I"
+        let tokens = words.enumerated().map { i, word in
+            TimedToken(text: " " + word, start: Double(i), end: Double(i) + 0.25)
+        }
+        let raw = words.joined(separator: " ")
+        func gaps() throws -> [Double] {
+            try #require(WordPauses.before(text: words.joined(separator: " "), raw: raw, tokens: tokens))
+        }
+        let original = try gaps()
+        #expect(original.count == words.count)
+        #expect(original.last == 0.75)
+        words[5_000] = "it"
+        let corrected = try gaps()
+        #expect(corrected == original)
+        words.remove(at: 5_000)
+        let shortened = try gaps()
+        #expect(shortened.count == 9_999)
+        #expect(shortened[5_000] == 1.75)
+        #expect(shortened.last == 0.75)
+    }
+
     @Test("the tokenizer matches RoBERTa's", .enabled(if: installed != nil))
     func bpeParity() throws {
         let bpe = try #require(installed).bpe

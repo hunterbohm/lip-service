@@ -127,14 +127,22 @@ private struct Booster: Sendable {
     let spotter: CtcKeywordSpotter
     let rescorer: VocabularyRescorer
     let thresholds: ContextBiasingConstants.VocabSizeConfig
+    let policy: CorrectionPolicy
 
-    init(vocabulary: Vocabulary, models: BoostingModels) {
-        let tokenized = tokenizedVocabulary(vocabulary, using: models.tokenizer)
+    /// The spotter-anchored acoustic rescue is off for every vocabulary and every source of terms: it puts a term
+    /// where the decoder heard words that neither spell nor sound like it, such as an everyday noun replaced by
+    /// a name from the screen. `screenNames` are boosted with the vocabulary and vetted more strictly than saved terms.
+    init(vocabulary: Vocabulary, screenNames: [String] = [], models: BoostingModels) {
+        let combined = Vocabulary(terms: vocabulary.terms + screenNames.map { Vocabulary.Term(text: $0) },
+                                  minSimilarity: vocabulary.minSimilarity)
+        let tokenized = tokenizedVocabulary(combined, using: models.tokenizer)
         self.vocabulary = tokenized
         spotter = CtcKeywordSpotter(models: models.ctc, blankId: models.ctc.vocabulary.count)
-        rescorer = VocabularyRescorer.create(spotter: spotter, vocabulary: tokenized, config: .default,
+        rescorer = VocabularyRescorer.create(spotter: spotter, vocabulary: tokenized,
+                                             config: VocabularyRescorer.Config(spotterRescueEnabled: false),
                                              ctcTokenizer: models.tokenizer)
         thresholds = ContextBiasingConstants.rescorerConfig(forVocabSize: tokenized.terms.count)
+        policy = CorrectionPolicy(vocabulary: vocabulary, screenNames: screenNames)
     }
 
     /// One model run over at most 15 s.
@@ -162,14 +170,15 @@ private struct Booster: Sendable {
                         frameDuration: first.frameDuration)
     }
 
-    /// The rescored text, when the rescorer replaced anything.
+    /// The rescored text, when the rescorer replaced anything that `CorrectionPolicy` keeps. Each refused
+    /// replacement goes back to the decoder's words.
     func rescore(_ result: ASRResult, with logProbs: LogProbs) -> String? {
         guard let timings = result.tokenTimings, !timings.isEmpty, !logProbs.frames.isEmpty else { return nil }
         let output = rescorer.ctcTokenRescore(transcript: result.text, tokenTimings: timings, logProbs: logProbs.frames,
                                               frameDuration: logProbs.frameDuration, cbw: thresholds.cbw,
                                               marginSeconds: 0.5,
                                               minSimilarity: max(thresholds.minSimilarity, vocabulary.minSimilarity))
-        return output.wasModified ? output.text : nil
+        return output.wasModified ? policy.vet(raw: result.text, boosted: output.text) : nil
     }
 }
 
@@ -185,11 +194,10 @@ private struct CaptureBuild {
 
     init(names: [String], vocabulary: Vocabulary, models: BoostingModels) {
         self.names = names
-        let combined = Vocabulary(terms: vocabulary.terms + names.map { Vocabulary.Term(text: $0) }, minSimilarity: vocabulary.minSimilarity)
         task = Task.detached(priority: .userInitiated) { [built] in
             let started = Instant.now
             guard !Task.isCancelled else { return }
-            let booster = Booster(vocabulary: combined, models: models)
+            let booster = Booster(vocabulary: vocabulary, screenNames: names, models: models)
             guard !Task.isCancelled else { return }
             built.booster.withLock { $0 = booster }
             Worker.log.info("screen names: \(names.count) terms, rescorer built in \(Instant.now - started, format: .fixed(precision: 3)) s")
@@ -374,12 +382,69 @@ private struct Worker {
         let decoded = Instant.now
         var boosted: String?
         if let booster, let logProbs = await logProbs { boosted = booster.rescore(result, with: logProbs) }
+        // Use local alignment even on short clips when a dictionary edit may have moved word boundaries.
+        // A pronoun edit lands only if the neighboring words still match.
+        let whole = samples.count <= Int(PronounCheck.wholeReplaySeconds * Recording.sampleRate)
+        var pronouns = PronounCheck.Outcome()
+        if whole, boosted == nil {
+            boosted = await checkPronoun(result, samples: samples)
+        } else {
+            pronouns = await checkPronouns(result, samples: samples)
+        }
         let rescored = Instant.now
-        let text = finisher.finish(raw: result.text, boosted: boosted)
+        let text: String
+        // Pronoun edits keep every word boundary and mark, so the finisher needs no second alignment of raw and
+        // edited text.
+        if !pronouns.edits.isEmpty,
+           let edited = PronounCheck.apply(pronouns.edits, raw: result.text,
+                                           onto: boosted.map { PunctuationRestore.restore(raw: result.text, boosted: $0) } ?? result.text) {
+            boosted = edited
+            text = finisher.finish(raw: edited, boosted: nil)
+        } else {
+            text = finisher.finish(raw: result.text, boosted: boosted)
+        }
         let finished = Instant.now
-        return Dictation(text: text, raw: result.text, boosted: boosted, waited: started - recording.releasedAt,
+        var dictation = Dictation(text: text, raw: result.text, boosted: boosted, waited: started - recording.releasedAt,
                          decode: decoded - started, rescore: rescored - decoded, finish: finished - rescored, screenTerms: screenTerms,
                          tokens: (result.tokenTimings ?? []).map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) })
+        dictation.pronounWindows = pronouns.replayed
+        dictation.lastPronounWindowEnd = pronouns.lastWindowEnd
+        return dictation
+    }
+
+    private func checkPronoun(_ result: ASRResult, samples: [Float]) async -> String? {
+        guard let timings = result.tokenTimings,
+              timings.contains(where: { $0.confidence < 0.85 && [" I"," it"," It","I","It"].contains($0.token) }),
+              let candidate = PronounCheck.candidate(text: result.text,
+                tokens: timings.map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) },
+                confidence: timings.map(\.confidence)) else { return nil }
+        func support(at speed: Double) async -> Double? {
+            guard !Task.isCancelled,
+                  let replay = try? await decode(PronounCheck.resample(samples, speed: speed)),
+                  let pieces = replay.tokenTimings else { return nil }
+            return candidate.support(text: replay.text,
+                tokens: pieces.map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) },
+                confidence: pieces.map(\.confidence), speed: speed)
+        }
+        guard let slower = await support(at: PronounCheck.slower),
+              let faster = await support(at: PronounCheck.faster) else { return nil }
+        return candidate.confirmed(slowerScore: slower, fasterScore: faster)
+    }
+
+    /// Every separated weak pronoun of a long recording, each replayed on a few seconds of audio around it.
+    private func checkPronouns(_ result: ASRResult, samples: [Float]) async -> PronounCheck.Outcome {
+        guard let timings = result.tokenTimings else { return PronounCheck.Outcome() }
+        return await PronounCheck.recheck(
+            text: result.text, tokens: timings.map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) },
+            confidence: timings.map(\.confidence), sampleCount: samples.count
+        ) { range, speed in
+            guard !Task.isCancelled,
+                  let replay = try? await decode(Self.padded(PronounCheck.resample(Array(samples[range]), speed: speed))),
+                  let pieces = replay.tokenTimings else { return nil }
+            return PronounCheck.Replay(text: replay.text,
+                                       tokens: pieces.map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) },
+                                       confidence: pieces.map(\.confidence))
+        }
     }
 
     private static func padded(_ samples: [Float]) -> [Float] {

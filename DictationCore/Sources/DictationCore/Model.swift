@@ -25,7 +25,7 @@ public struct Dictation: Equatable, Sendable {
     /// The only thing inserted.
     public var text: String
     public var raw: String
-    /// Nil when vocabulary is off or the rescorer changed nothing.
+    /// Nil when neither vocabulary nor pronoun checking changed the raw transcript.
     public var boosted: String?
     /// Release until the worker started the job. Long only behind a model load.
     public var waited: Double
@@ -34,6 +34,9 @@ public struct Dictation: Equatable, Sendable {
     public var finish: Double
     /// Names from the screen boosted on top of the vocabulary.
     public var screenTerms: Int
+    /// Bench diagnostics only. No audio or transcript is stored for these checks.
+    public var pronounWindows = 0
+    public var lastPronounWindowEnd = 0.0
     /// The decoder's pieces of `raw`, with their times. Empty when the model gave none.
     public var tokens: [TimedToken]
 
@@ -508,7 +511,6 @@ extension CopyReason {
         case .notTrusted: "Turn on Accessibility for Lip Service to paste at the cursor."
         case .secureInput: "A password field doesn't allow pasting."
         case .focusMoved: "Focus moved before your words were ready."
-        case .waitedTooLong: "Your words took more than 10 seconds."
         case .keystrokeFailed: "The paste keystroke didn't go through."
         case .noTextField: "There was no text box where you started."
         }

@@ -53,7 +53,7 @@ public struct ClipboardTransaction: Sendable {
     }
 }
 
-public enum CopyReason: Equatable, Sendable { case notTrusted, secureInput, focusMoved, waitedTooLong, keystrokeFailed, noTextField }
+public enum CopyReason: Equatable, Sendable { case notTrusted, secureInput, focusMoved, keystrokeFailed, noTextField }
 public enum InsertOutcome: Equatable, Sendable { case pasted, copied(CopyReason) }
 
 public struct InsertConditions: Equatable, Sendable {
@@ -61,7 +61,8 @@ public struct InsertConditions: Equatable, Sendable {
     public var secureInput: Bool
     /// Same app and, when Accessibility exposes it, the same focused element as at release.
     public var sameFocus: Bool
-    /// Release until the text was ready. Long only when the dictation waited for the model.
+    /// Release until the text was ready, for timing only. Long only when the dictation waited for the model,
+    /// and never a reason to skip the paste.
     public var waited: Double
 
     public init(trusted: Bool, secureInput: Bool, sameFocus: Bool, waited: Double) {
@@ -71,14 +72,12 @@ public struct InsertConditions: Equatable, Sendable {
 
 public enum InsertDecision: Equatable, Sendable {
     case paste, copyOnly(CopyReason)
-    public static let maxWait = 10.0
 
-    /// Paste only when the text lands where the user was when they released the key.
+    /// Paste only when the text lands where the user was when they released the key, however long it took.
     public static func decide(_ c: InsertConditions) -> InsertDecision {
         if !c.trusted { return .copyOnly(.notTrusted) }
         if c.secureInput { return .copyOnly(.secureInput) }
         if !c.sameFocus { return .copyOnly(.focusMoved) }
-        if c.waited > maxWait { return .copyOnly(.waitedTooLong) }
         return .paste
     }
 }

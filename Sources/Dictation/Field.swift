@@ -38,7 +38,8 @@ struct Field: @unchecked Sendable {
     /// Nil when the element shows no value or selection, holds more than `longest` characters, or does not answer
     /// by `deadline`. The length is read first, so a long value is never copied.
     func read(until deadline: Instant) -> Contents? {
-        guard let count = copy(kAXNumberOfCharactersAttribute, until: deadline) as? Int, count <= Self.longest,
+        guard (copy(kAXSubroleAttribute, until: deadline) as? String) != "AXSecureTextField",
+              let count = copy(kAXNumberOfCharactersAttribute, until: deadline) as? Int, count <= Self.longest,
               let rangeValue = copy(kAXSelectedTextRangeAttribute, until: deadline), CFGetTypeID(rangeValue) == AXValueGetTypeID(),
               let string = copy(kAXValueAttribute, until: deadline) as? String, string.utf16.count <= Self.longest
         else { return nil }
@@ -50,21 +51,6 @@ struct Field: @unchecked Sendable {
     func contents(until deadline: Instant = .now + readLimit) async -> Contents? {
         let field = self
         return await Task.detached { field.read(until: deadline) }.value
-    }
-
-    /// Polls until `text` ends at the cursor, which means the paste landed, until `deadline`. The contents then. Nil at
-    /// once for a field that cannot be read at all, so a caller does not wait out the deadline on it, unless
-    /// `retryingFailedReads`, for a caller that waits anyway and reads a busy app that misses a read.
-    func waitForText(_ text: String, until deadline: Instant, retryingFailedReads: Bool = false) async -> Contents? {
-        while Instant.now < deadline {
-            guard let contents = await contents(until: deadline) else {
-                if retryingFailedReads { try? await Task.sleep(for: .milliseconds(15)); continue }
-                return nil
-            }
-            if contents.endsAtCursor(with: text) { return contents }
-            try? await Task.sleep(for: .milliseconds(15))
-        }
-        return nil
     }
 
     /// Whether the element takes typed text: a text role, or editable content in a web page, which marks itself with

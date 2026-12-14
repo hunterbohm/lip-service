@@ -238,7 +238,6 @@ public struct HotkeyTiming: Equatable, Sendable {
     public var minHold = 0.30  // shorter presses are taps; also FluidAudio's 0.3 s minimum
     public var doubleTapWindow = 0.35  // release-to-press gap that still makes a double-tap
     public var barDelay = 0.12  // fn+Delete and fn+arrow chords end sooner, so the bar never flashes
-    public var maxCapture = 600.0  // a forgotten hands-free session, or a lost key-up, finishes itself
     public init() {}
 }
 
@@ -287,7 +286,6 @@ public struct HotkeyStep: Equatable, Sendable {
 ///
 ///     phase                  input                              next                       commands
 ///     idle                   down                               pressed(t, shown: false)   start
-///     pressed                tick >= since + maxCapture         awaitingRelease            finish
 ///     pressed                tick >= since + barDelay           pressed(shown: true)
 ///     pressed                up, held >= minHold                idle                       finish
 ///     pressed                up, held <  minHold                tapped                     (capture runs on)
@@ -298,15 +296,14 @@ public struct HotkeyStep: Equatable, Sendable {
 ///     tapped                 other key, or tick >= window end   idle                       cancel
 ///     pressedAgain           up, held <  minHold                handsFree
 ///     pressedAgain           up, held >= minHold                idle                       finish (tap, then hold)
-///     pressedAgain           tick >= start + maxCapture         awaitingRelease            finish
 ///     handsFree              down                               awaitingRelease            finish
 ///     handsFree              stop clicked                       idle                       finish
 ///     handsFree              cancel clicked                     idle                       cancel
 ///     handsFree              Escape                             idle                       cancel, consume
-///     handsFree              tick >= start + maxCapture         idle                       finish
 ///     awaitingRelease        up                                 idle
 ///     awaitingRelease        down (the release was lost)        pressed(t, shown: false)   start
 ///
+/// A capture has no time limit: only a release, a press, another key, Stop, Cancel or Escape ends it.
 /// Anything else leaves the phase unchanged and returns no commands.
 public enum HotkeyMachine: Equatable, Sendable {
     case idle
@@ -322,9 +319,6 @@ public enum HotkeyMachine: Equatable, Sendable {
             self = .pressed(since: t, shown: false)
             return HotkeyStep([.start])
 
-        case (.pressed(let since, _), .tick(let t)) where t >= since + timing.maxCapture:
-            self = .awaitingRelease
-            return HotkeyStep([.finish])
         case (.pressed(let since, false), .tick(let t)) where t >= since + timing.barDelay:
             self = .pressed(since: since, shown: true)
             return HotkeyStep()
@@ -362,9 +356,6 @@ public enum HotkeyMachine: Equatable, Sendable {
             }
             self = .idle
             return HotkeyStep([.finish])
-        case (.pressedAgain(let start, _), .tick(let t)) where t >= start + timing.maxCapture:
-            self = .awaitingRelease
-            return HotkeyStep([.finish])
 
         case (.handsFree, .hotkeyDown):
             self = .awaitingRelease
@@ -378,9 +369,6 @@ public enum HotkeyMachine: Equatable, Sendable {
         case (.handsFree, .otherKey(_, isEscape: true)):
             self = .idle
             return HotkeyStep([.cancel], consumeEvent: true)
-        case (.handsFree(let start), .tick(let t)) where t >= start + timing.maxCapture:
-            self = .idle
-            return HotkeyStep([.finish])
 
         case (.awaitingRelease, .hotkeyUp):
             self = .idle
@@ -399,14 +387,13 @@ public enum HotkeyMachine: Equatable, Sendable {
         }
     }
 
-    /// The next tick the shell must deliver, nil when no timeout is pending.
+    /// The next tick the shell must deliver, nil when no timeout is pending. Only the bar delay and the
+    /// double-tap window time out, so a shown hold or a hands-free session schedules no timer.
     public func deadline(_ timing: HotkeyTiming) -> Instant? {
         switch self {
         case .pressed(let since, false): since + timing.barDelay
-        case .pressed(let since, true): since + timing.maxCapture
         case .tapped(_, let releasedAt, _): releasedAt + timing.doubleTapWindow
-        case .pressedAgain(let start, _), .handsFree(let start): start + timing.maxCapture
-        case .idle, .awaitingRelease: nil
+        case .pressed(_, true), .pressedAgain, .handsFree, .idle, .awaitingRelease: nil
         }
     }
 

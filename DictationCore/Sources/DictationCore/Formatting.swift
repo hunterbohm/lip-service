@@ -505,8 +505,24 @@ public enum WordPauses {
         let finalKeys = finalWords.map { SmartLayout.key(SmartLayout.split($0).core) }
         let rawKeys = rawWords.map { SmartLayout.key(SmartLayout.split($0).core) }
         var toRaw = [Int?](repeating: nil, count: finalWords.count)
-        for op in SequenceMatch.opcodes(finalKeys, rawKeys) where op.tag == .equal || (op.tag == .replace && op.a.count == op.b.count) {
-            for (i, j) in zip(op.a, op.b) { toRaw[i] = j }
+        if finalKeys == rawKeys {
+            toRaw = finalKeys.indices.map { $0 }
+        } else if (finalKeys.count + 1) * (rawKeys.count + 1) > WordAlignment.exactCells {
+            // Long prompts full of repeated words can make the training matcher search
+            // the same words quadratically. Preserve timing across equal-length edits.
+            let anchors = WordAlignment.commonWords(finalKeys, rawKeys, emptyMatches: true)
+            var (i, j) = (0, 0)
+            for (a, b) in anchors + [(finalKeys.count, rawKeys.count)] {
+                if a - i == b - j {
+                    for k in i..<a { toRaw[k] = j + (k - i) }
+                }
+                if a < finalKeys.count { toRaw[a] = b }
+                (i, j) = (a + 1, b + 1)
+            }
+        } else {
+            for op in SequenceMatch.opcodes(finalKeys, rawKeys) where op.tag == .equal || (op.tag == .replace && op.a.count == op.b.count) {
+                for (i, j) in zip(op.a, op.b) { toRaw[i] = j }
+            }
         }
         var gaps: [Double] = []
         var previousEnd: Double?

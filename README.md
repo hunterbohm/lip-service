@@ -82,12 +82,12 @@ Lip Service says in its menu bar menu and on the Home page when a newer release 
 
 - Hold fn or Right Control, speak, and let go. The text is pasted at the cursor.
 - To dictate without holding the key, tap it twice. Press it once more to insert the text, or press Escape to throw it away.
-- To paste your last dictation again, press Control+Command+V.
+- To paste your last dictation again, press Control+Command+V. Choose **Paste Original** in the menu bar for the words before corrections and formatting.
 - While you speak, a small dark bar at the bottom of the screen draws your voice as a line of blue braille dots: each column is a moment of your voice, new ones come in at the right and old ones scroll off the left, and a quiet voice still moves it. When you let go, one blue cell sweeps along a dim line until the text is typed. Drag it to the top or to either side of the screen.
 - Lip Service removes filler words such as "um" and fixes capitals and punctuation.
 - **Smart formatting** adds paragraphs, numbered and bulleted lists, and quotation marks where they fit, without you saying "new paragraph" or "quote". Say "first… second… third…" and you get a numbered list. A model on your Mac reads what you said, your pauses, and the kind of app the text goes into. It only adds breaks, list markers and quotes, fixes punctuation, and drops counting words such as "first", so every other word goes in as you said it. To turn it off, clear **Smart formatting** on the **Dictation** page.
 - To teach it a name it gets wrong, open the **Dictionary** page and click **Add Word**. If the name still comes out wrong, add the ways it gets misheard, too.
-- When you correct one word it typed, Lip Service adds your spelling to the dictionary and says so on the bar, with **Undo**.
+- When you correct one word it typed, Lip Service can suggest your spelling. Choose **Add** or **Ignore** on the **Dictionary** page. Only words you approve go into the dictionary.
 - Names shown in the window you're dictating into, such as the people in a chat, come out spelled the way the screen shows them. Lip Service reads them on your Mac when you start talking and keeps nothing.
 - On the **Profiles** page, pick a style for each group of apps: **Formal**, **Casual** with no period at the end, or **Very casual** in lowercase. Each group can also press Return for you after the text goes in, only into the field you dictated into.
 - **Ghostwrite**: hold fn and Control, say what you want written, such as "reply that Thursday works, after 3", and let go. Your agent reads the window you're in and writes it in your voice. The draft streams into a card: press Return to type it, hold the keys again and say a change, or press Escape to throw it away.
