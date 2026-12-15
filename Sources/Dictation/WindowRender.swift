@@ -70,6 +70,7 @@ private final class RenderWindow: NSWindow {
             ("home-update-ready", { updates.staged = StagedUpdate(version: "1.0.9", app: "/Applications/.lip-service-update.SAMPLE/Lip Service.app") }),
             ("home-search", { updates.staged = nil; state.search = "profit" }),
             ("dictation", { state.search = ""; state.page = .dictation; window.setContentSize(NSSize(width: 1000, height: 1120)) }),
+            ("recording-bar", { state.page = .recordingBar; window.setContentSize(NSSize(width: 880, height: 560)) }),
             ("ghostwrite-empty", { state.page = .ghostwrite; window.setContentSize(NSSize(width: 1000, height: 640)) }),
             ("ghostwrite", {
                 preferences.change { settings in

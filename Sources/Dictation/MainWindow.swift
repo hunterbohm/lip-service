@@ -31,15 +31,16 @@ import SwiftUI
 }
 
 enum Page: String, CaseIterable, Identifiable {
-    case home, stats, dictation, ghostwrite, profiles, microphone, dictionary, history
+    case home, stats, dictation, recordingBar, ghostwrite, profiles, microphone, dictionary, history
 
     var id: Self { self }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .recordingBar ? "Recording Bar" : rawValue.capitalized }
     var symbol: String {
         switch self {
         case .home: "house"
         case .stats: "chart.bar"
         case .dictation: "keyboard"
+        case .recordingBar: "waveform"
         case .ghostwrite: "wand.and.stars"
         case .profiles: "rectangle.stack"
         case .microphone: "mic"
@@ -118,6 +119,15 @@ enum PageSheet: Equatable { case agents, voice, apps }
 
     func openDictionary() {
         state.page = .dictionary
+        openWindow(nil)
+    }
+
+    @objc func openRecordingBar(_ sender: Any?) {
+        guard state.sheet == nil else {
+            openWindow(nil)
+            return
+        }
+        state.page = .recordingBar
         openWindow(nil)
     }
 
@@ -202,6 +212,7 @@ enum PageSheet: Equatable { case agents, voice, apps }
             return item
         }
         add("Lip Service", [item("About Lip Service", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), .separator(),
+                            item("Recording Bar…", #selector(MainWindow.openRecordingBar(_:)), ","), .separator(),
                             item("Quit Lip Service", #selector(NSApplication.terminate(_:)), "q")])
         add("Edit", [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
                      item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),

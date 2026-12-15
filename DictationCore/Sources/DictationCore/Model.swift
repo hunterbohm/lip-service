@@ -253,6 +253,7 @@ public struct Settings: Equatable, Codable, Sendable {
     public var automaticOrder = AutomaticOrder()
     public var sounds = true
     public var barEdge = BarEdge.bottom
+    public var showLiveWords = true
     public var indicatorSize = IndicatorSize.tiny
     public var indicatorStyle = IndicatorStyle.matrix
     public var hideBarWhenIdle = true
@@ -313,6 +314,7 @@ public struct Settings: Equatable, Codable, Sendable {
         automaticOrder = value(.automaticOrder, defaults.automaticOrder)
         sounds = value(.sounds, defaults.sounds)
         barEdge = value(.barEdge, defaults.barEdge)
+        showLiveWords = value(.showLiveWords, defaults.showLiveWords)
         indicatorSize = value(.indicatorSize, defaults.indicatorSize)
         indicatorStyle = value(.indicatorStyle, defaults.indicatorStyle)
         hideBarWhenIdle = value(.hideBarWhenIdle, defaults.hideBarWhenIdle)
@@ -338,7 +340,7 @@ public struct Settings: Equatable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hotkeys, pasteLast, vocabularyEnabled, microphone, automaticOrder, sounds, barEdge, indicatorSize, indicatorStyle, hideBarWhenIdle, keepHistory, showMenuBarIcon
+        case hotkeys, pasteLast, vocabularyEnabled, microphone, automaticOrder, sounds, barEdge, showLiveWords, indicatorSize, indicatorStyle, hideBarWhenIdle, keepHistory, showMenuBarIcon
         case smartSpacing, profiles, snippets, muteWhileDictating, screenNames, learnFixes, smartFormatting, ghostwriteKey, handOffKey, agents
         case liveTalk, sendUsageCount, checkForUpdates, installUpdates
     }
@@ -354,6 +356,7 @@ public struct Settings: Equatable, Codable, Sendable {
         try container.encode(automaticOrder, forKey: .automaticOrder)
         try container.encode(sounds, forKey: .sounds)
         try container.encode(barEdge, forKey: .barEdge)
+        try container.encode(showLiveWords, forKey: .showLiveWords)
         try container.encode(indicatorSize, forKey: .indicatorSize)
         try container.encode(indicatorStyle, forKey: .indicatorStyle)
         try container.encode(hideBarWhenIdle, forKey: .hideBarWhenIdle)

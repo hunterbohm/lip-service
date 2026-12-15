@@ -272,6 +272,7 @@ private func press(_ inputs: [KeyInput], timing: HotkeyTiming = HotkeyTiming()) 
         settings.sounds = false
         settings.barEdge = .left
         settings.indicatorStyle = .pearl
+        settings.showLiveWords = false
         settings.indicatorSize = .regular
         settings.hideBarWhenIdle = false
         settings.keepHistory = false
