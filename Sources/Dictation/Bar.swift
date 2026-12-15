@@ -28,6 +28,17 @@ enum BarEvent: Equatable {
     private let outlineHost = BarHostingView(rootView: AnyView(EmptyView()))
     /// The visible frame of the screen to use. Defaults to the screen the bar is on, or the mouse's.
     private let area: (@MainActor (_ current: NSScreen?) -> NSRect)?
+    private let sampleNotch: NSRect?
+    private var usingNotch = false
+    private var notchClear = false
+    private var cameraHousing: NSRect? {
+        if area != nil { return sampleNotch }
+        guard let screen, notchClear else { return nil }
+        return BarRect(screen.frame).cameraHousing(topInset: screen.safeAreaInsets.top,
+                                                   left: screen.auxiliaryTopLeftArea.map(BarRect.init),
+                                                   right: screen.auxiliaryTopRightArea.map(BarRect.init)).map(NSRect.init)
+    }
+
     private var state = BarState(body: .hidden)
     private var indicator = Indicator()
     private var edge = BarEdge.bottom
@@ -48,7 +59,8 @@ enum BarEvent: Equatable {
     }
 
     /// `voice` is the tap to read the voice from while listening. `area` replaces the screen, for --render-bar.
-    init(voice: @escaping @MainActor () -> VoiceTap?, area: (@MainActor (_ current: NSScreen?) -> NSRect)? = nil) {
+    init(voice: @escaping @MainActor () -> VoiceTap?, area: (@MainActor (_ current: NSScreen?) -> NSRect)? = nil, sampleNotch: NSRect? = nil) {
+        self.sampleNotch = sampleNotch
         meter = VoiceMeter(feed: voice)
         self.area = area
         for (panel, host) in [(bodyPanel, bodyHost), (toastPanel, toastHost), (outlinePanel, outlineHost)] {
@@ -61,6 +73,7 @@ enum BarEvent: Equatable {
     /// Shown with orderFrontRegardless, never makeKeyAndOrderFront, so the app never activates and focus stays in
     /// the user's text field.
     func render(_ next: BarState, edge nextEdge: BarEdge, indicator: Indicator = Indicator()) {
+        if self.indicator.useNotch != indicator.useNotch { clearedScreen = nil }
         self.indicator = indicator
         let toastOnHiddenBar = next.body == .hidden && next.toast != nil && state.toast == nil
         if next.body.isActive && !state.body.isActive || toastOnHiddenBar { (screen, clearedScreen) = (nil, nil) }
@@ -83,12 +96,41 @@ enum BarEvent: Equatable {
         }
         if let area { return area(screen) }
         guard let screen else { return .zero }
-        if screen !== clearedScreen { (clearedScreen, cleared) = (screen, OtherBars.clear(screen)) }
+        if screen !== clearedScreen {
+            (clearedScreen, cleared) = (screen, OtherBars.clear(screen))
+            notchClear = indicator.useNotch && screen.safeAreaInsets.top > 0 && OtherBars.notchIsClear(screen)
+        }
         return cleared
+    }
+
+    private func layoutNotch(_ housing: NSRect, words: String, handsFree: Bool, finishing: Bool) -> NSRect {
+        let view = NotchRecording(housing: housing.size, indicator: indicator, meter: meter, words: words,
+                                  handsFree: handsFree, finishing: finishing, agent: state.agent,
+                                  onEvent: { [weak self] in self?.onEvent?($0) })
+        let frame = NSRect(x: housing.midX - view.width / 2, y: housing.minY, width: view.width, height: housing.height)
+        capsuleFrame = frame
+        let height = housing.height + indicator.captionHeight
+        let panelWidth = max(view.width, 266)
+        let panel = NSRect(x: housing.midX - panelWidth / 2, y: housing.maxY - height, width: panelWidth, height: height)
+        bodyHost.rootView = AnyView(view.frame(maxWidth: .infinity, alignment: .top))
+        bodyPanel.hasShadow = false
+        bodyPanel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        bodyPanel.setFrame(panel, display: true)
+        followPointer()
+        bodyPanel.orderFrontRegardless()
+        return panel
     }
 
     /// The body's frame, or nil when hidden.
     private func layoutBody(in area: NSRect, animated: Bool) -> NSRect? {
+        if indicator.useNotch, let bar = state.body.wordsBar, let housing = cameraHousing {
+            usingNotch = true
+            return layoutNotch(housing, words: bar.words, handsFree: bar.handsFree, finishing: bar.finishing)
+        }
+        if usingNotch {
+            usingNotch = false
+            bodyPanel.level = .statusBar
+        }
         guard let size = BarStyle.size(of: state.body, edge: edge, agent: state.agent, indicator: indicator) else {
             bodyPanel.orderOut(nil)
             // A panel out of view keeps its views running, and the spinner's timeline would redraw 60 times a second.
@@ -129,10 +171,10 @@ enum BarEvent: Equatable {
     /// shows, the panel takes the mouse only while the pointer is over the capsule or a drag is on, checked 30 times a
     /// second, and a click beside the bar reaches the app under it.
     private func followPointer() {
-        guard state.body.acceptsMouse, state.body.wordsBar != nil else {
+        guard state.body.acceptsMouse, let bar = state.body.wordsBar, !usingNotch || bar.handsFree else {
             pointer?.invalidate()
             pointer = nil
-            bodyPanel.ignoresMouseEvents = !state.body.acceptsMouse
+            bodyPanel.ignoresMouseEvents = usingNotch || !state.body.acceptsMouse
             return
         }
         updatePointer()
@@ -145,7 +187,9 @@ enum BarEvent: Equatable {
     }
 
     private func updatePointer() {
-        let over = drag != nil || capsuleFrame.contains(NSEvent.mouseLocation)
+        let mouse = NSEvent.mouseLocation
+        let distance = min(mouse.x - capsuleFrame.minX, capsuleFrame.maxX - mouse.x)
+        let over = drag != nil || (capsuleFrame.contains(mouse) && (!usingNotch || (10..<40).contains(distance)))
         if bodyPanel.ignoresMouseEvents == over { bodyPanel.ignoresMouseEvents = !over }
     }
 
@@ -158,7 +202,7 @@ enum BarEvent: Equatable {
         let size = toastHost.fittingSize
         // During a talk the bar is hidden and a message hangs under the island at the top instead.
         let talkAnchor = state.body.isTalk ? talkAnchor : nil
-        let toastEdge = talkAnchor == nil ? edge : .top
+        let toastEdge = talkAnchor == nil && !usingNotch ? edge : .top
         let anchor = talkAnchor.map { BarRect($0) } ?? bodyFrame.map { BarRect($0) }
             ?? edge.place(width: 0, height: 0, in: BarRect(area), inset: BarStyle.inset(of: .listening(words: "", handsFree: false), edge: edge))
         let frame = toastEdge.placeToast(width: size.width, height: size.height, against: anchor, gap: BarStyle.toastGap)
@@ -197,7 +241,7 @@ enum BarEvent: Equatable {
         if bodyPanel.isVisible {
             var anchor = capsuleFrame
             if state.body.wordsBar != nil { anchor.origin.y -= indicator.captionHeight; anchor.size.height += indicator.captionHeight }
-            return (anchor, edge)
+            return (anchor, usingNotch ? .top : edge)
         }
         let area = currentArea()
         return (NSRect(edge.place(width: 0, height: BarStyle.height, in: BarRect(area),
@@ -222,6 +266,12 @@ enum BarEvent: Equatable {
 /// window manager such as OmniWM or AeroSpace with SketchyBar, or a strip another app keeps at a side. Read from the
 /// window list, whose bounds need no permission.
 @MainActor enum OtherBars {
+    static func notchIsClear(_ screen: NSScreen) -> Bool {
+        let frame = BarRect(screen.frame)
+        let clear = frame.clear(of: windows(excludingSystemMenu: true) ?? [], touch: 1)
+        return frame.maxY - clear.maxY <= TalkIsland.barTolerance
+    }
+
     static func clear(_ screen: NSScreen) -> NSRect {
         let visible = screen.visibleFrame
         guard let bars = windows() else { return visible }
@@ -239,7 +289,7 @@ enum BarEvent: Equatable {
     }
 
     /// Other apps' windows that could be a bar, in AppKit's coordinates, or nil when the window list cannot be read.
-    private static func windows() -> [BarRect]? {
+    private static func windows(excludingSystemMenu: Bool = false) -> [BarRect]? {
         guard let primary = NSScreen.screens.first?.frame,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
@@ -249,6 +299,7 @@ enum BarEvent: Equatable {
             // Above ordinary windows but under the screen saver, and more than a hairline such as a window border.
             // The Dock, already outside the visible frame, and the hidden menu bar, which slides over everything only
             // while the mouse is at the top, are not bars to avoid.
+            if excludingSystemMenu && window[kCGWindowOwnerName as String] as? String == "MenuBarAgent" { return nil }
             guard let layer = window[kCGWindowLayer as String] as? Int, layer > normal, layer < saver,
                   window[kCGWindowOwnerPID as String] as? Int32 != me,
                   !["Dock", "Window Server"].contains(window[kCGWindowOwnerName as String] as? String ?? ""),
@@ -617,7 +668,7 @@ struct AgentAvatar: View {
 }
 
 /// A white arc turning once a second, drawn here so it matches the bar in any appearance.
-private struct Spinner: View {
+struct Spinner: View {
     var body: some View {
         TimelineView(.animation) { context in
             Circle()

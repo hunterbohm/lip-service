@@ -26,6 +26,7 @@ import DictationCore
         var noticesClosed = false
         /// A button pressed on the result in the island.
         var press: String?
+        var indicator = Indicator()
     }
 
     private static let notched = TalkIsland.Screen(hasNotch: true, notchWidth: 185, barHeight: 32)
@@ -251,6 +252,20 @@ import DictationCore
     private static let stage = NSRect(x: -9000, y: -9000, width: 1000, height: 700)
     private static let scale: CGFloat = 2
 
+    private static let notchRecordings: [Scene] = {
+        let listening = BarState(body: .listening(words: short, handsFree: false))
+        var cases = IndicatorStyle.allCases.flatMap { style in
+            IndicatorSize.allCases.map { size in
+                Scene(name: "notch-\(style.rawValue)-\(size.rawValue)", state: listening, notch: true,
+                      indicator: Indicator(style: style, size: size, useNotch: true))
+            }
+        }
+        cases.append(Scene(name: "notch-hands-free", state: BarState(body: .listening(words: short, handsFree: true)),
+                           notch: true, indicator: Indicator(showLiveWords: false, useNotch: true)))
+        cases.append(Scene(name: "notch-flat-display", state: listening, edge: .right, indicator: Indicator(useNotch: true)))
+        return cases
+    }()
+
     private static let scenes: [Scene] = [
         Scene(name: "01-listening-start", state: BarState(body: .listening(words: "", handsFree: false))),
         Scene(name: "02-listening-short", state: BarState(body: .listening(words: short, handsFree: false))),
@@ -293,19 +308,23 @@ import DictationCore
             FileHandle.standardError.write(Data("cannot create \(directory.path): \(error.localizedDescription)\n".utf8))
             return 1
         }
-        let bar = Bar(voice: { nil }, area: { _ in stage })
+        let flatBar = Bar(voice: { nil }, area: { _ in stage })
+        let housing = NSRect(x: stage.midX - notched.notchWidth / 2, y: stage.maxY - notched.barHeight,
+                             width: notched.notchWidth, height: notched.barHeight)
+        let notchBar = Bar(voice: { nil }, area: { _ in stage }, sampleNotch: housing)
         let cards = CardPanel()
         let talkCards = TalkCardPanel()
         let island = TalkIslandPanel()
         island.model.frozenAt = frozenAt
         island.model.frozenNow = renderNow
-        island.model.level = { [bar] in bar.meter.reading(at: frozenAt).level(delay: 0) }
-        island.onMoved = { [bar] rect in bar.talkAnchor = rect }
-        for scene in scenes + agentScenes + talkScenes {
+        island.model.level = { [flatBar] in flatBar.meter.reading(at: frozenAt).level(delay: 0) }
+        island.onMoved = { [flatBar] rect in flatBar.talkAnchor = rect }
+        for scene in notchRecordings + scenes + agentScenes + talkScenes {
+            let bar = scene.indicator.useNotch && scene.notch ? notchBar : flatBar
             bar.render(BarState(body: .hidden), edge: scene.edge)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
             if scene.quiet { bar.meter.freeze(at: frozenAt, profile: { _ in 0 }) } else { bar.meter.freeze(at: frozenAt, profile: speaking, band: speakingBand) }
-            bar.render(scene.state, edge: scene.edge)
+            bar.render(scene.state, edge: scene.edge, indicator: scene.indicator)
             bar.showOutlines(nearest: scene.dragNearest)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
             if let card = scene.card { cards.show(card, above: bar.anchor()) } else { cards.hide() }
@@ -346,6 +365,7 @@ import DictationCore
                   write(compose(panels, in: closeUpRegion, dark: true, topBar: barFrame), to: darkCloseUpPath)
             else { return 1 }
             print(stagePath.path)
+            if bar === notchBar { bar.render(BarState(body: .hidden), edge: .top) }
         }
         return 0
     }

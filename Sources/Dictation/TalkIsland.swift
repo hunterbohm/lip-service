@@ -454,7 +454,7 @@ private struct IslandView: View {
 
 /// A rectangle whose top corners curve outward into the screen edge, like the notch, with round bottom corners. With no
 /// curve it is a rounded rectangle.
-private struct IslandShape: Shape {
+struct IslandShape: Shape {
     var topCurve: CGFloat
     var topRadius: CGFloat
     var bottomRadius: CGFloat

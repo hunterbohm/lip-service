@@ -5,6 +5,18 @@ import Testing
     /// The ultrawide under a laptop, as AppKit has it, with the menu bar hidden so its visible frame is the whole screen.
     let screen = BarRect(x: -2560, y: -1047, width: 2560, height: 1080)
 
+    @Test func cameraHousingUsesGlobalCoordinatesAndRequiresBothSafeAreas() {
+        let laptop = BarRect(x: -1512, y: -982, width: 1512, height: 982)
+        let left = BarRect(x: -1512, y: -32, width: 663.5, height: 32)
+        let right = BarRect(x: -663.5, y: -32, width: 663.5, height: 32)
+        #expect(laptop.cameraHousing(topInset: 32, left: left, right: right) ==
+                BarRect(x: -848.5, y: -32, width: 185, height: 32))
+        #expect(laptop.cameraHousing(topInset: 0, left: left, right: right) == nil)
+        #expect(laptop.cameraHousing(topInset: 32, left: left, right: nil) == nil)
+        #expect(laptop.cameraHousing(topInset: 32, left: right, right: left) == nil)
+        #expect(screen.cameraHousing(topInset: 0, left: nil, right: nil) == nil)
+    }
+
     @Test func aTilersTopBarIsLeftOut() {
         let omniBar = BarRect(x: -2560, y: 1, width: 2560, height: 32)
         #expect(screen.clear(of: [omniBar]) == BarRect(x: -2560, y: -1047, width: 2560, height: 1048))

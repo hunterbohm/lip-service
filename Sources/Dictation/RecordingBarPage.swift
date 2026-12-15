@@ -25,11 +25,13 @@ struct RecordingBarPage: View {
                     choices("Screen edge", options: BarEdge.allCases, selection: preferences.binding(\.barEdge))
                 }
                 Divider()
-                HStack(spacing: 32) {
+                HStack(spacing: 20) {
+                    CheckRow(title: "Grow from the notch", isOn: preferences.binding(\.useNotch))
                     CheckRow(title: "Show live words", isOn: preferences.binding(\.showLiveWords))
                     CheckRow(title: "Hide bar when idle", isOn: preferences.binding(\.hideBarWhenIdle))
                 }
-                Text("Changes save automatically. You can also drag the bar while you dictate.")
+                Text(settings.useNotch ? "On displays without a free notch, the bar uses your selected screen edge." :
+                         "Changes save automatically. You can also drag the bar while you dictate.")
                     .font(.system(size: 13)).foregroundStyle(Theme.secondary)
             }
             .page()
@@ -71,7 +73,7 @@ struct RecordingBarPage: View {
     }
 
     private var preview: some View {
-        let indicator = Indicator(style: settings.indicatorStyle, size: settings.indicatorSize, showLiveWords: settings.showLiveWords)
+        let indicator = Indicator(style: settings.indicatorStyle, size: settings.indicatorSize, showLiveWords: settings.showLiveWords, useNotch: settings.useNotch)
         let alignment: Alignment = switch edge {
         case .left: .leading
         case .right: .trailing
@@ -80,13 +82,19 @@ struct RecordingBarPage: View {
         }
         return ZStack(alignment: alignment) {
             Landscape()
-            VStack(alignment: alignment.horizontal, spacing: 0) {
-                IndicatorView(indicator: indicator, meter: nil, finishing: false)
-                if indicator.showLiveWords { LiveWords(words: "Can we move the call to Friday?", edge: edge) }
+            if indicator.useNotch {
+                NotchRecording(housing: CGSize(width: 185, height: 32), indicator: indicator, meter: nil,
+                               words: "Can we move the call to Friday?")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            } else {
+                VStack(alignment: alignment.horizontal, spacing: 0) {
+                    IndicatorView(indicator: indicator, meter: nil, finishing: false)
+                    if indicator.showLiveWords { LiveWords(words: "Can we move the call to Friday?", edge: edge) }
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+                .padding(.top, edge == .top && indicator.style == .ember ? 0 : 12)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
-            .padding(.top, edge == .top && indicator.style == .ember ? 0 : 12)
         }
         .frame(height: 152)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))

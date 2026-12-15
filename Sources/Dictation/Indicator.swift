@@ -5,6 +5,7 @@ struct Indicator {
     var style: IndicatorStyle = .matrix
     var size: IndicatorSize = .tiny
     var showLiveWords = true
+    var useNotch = false
     var captionHeight: CGFloat { showLiveWords ? 32 : 0 }
 
     var base: CGSize {
@@ -18,7 +19,7 @@ struct Indicator {
 
     var dimensions: CGSize {
         let scale = switch size { case .tiny: 0.78; case .small: 1.0; case .regular: 1.25 }
-        return CGSize(width: (base.width * scale).rounded(), height: (base.height * scale).rounded())
+        return CGSize(width: (base.width * 1.15 * scale).rounded(), height: (base.height * scale).rounded())
     }
 }
 
@@ -27,6 +28,7 @@ struct IndicatorView: View {
     /// A nil meter animates the settings sample without opening an audio input.
     let meter: VoiceMeter?
     let finishing: Bool
+    var embedded = false
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -38,18 +40,20 @@ struct IndicatorView: View {
             }
         }
         .frame(width: indicator.dimensions.width, height: indicator.dimensions.height)
-        .accessibilityLabel(finishing ? "Transcribing" : "Listening")
+        .accessibilityLabel(meter == nil ? "Animation preview" : finishing ? "Transcribing" : "Listening")
     }
 
     private func draw(in context: inout GraphicsContext, voice: VoiceReading?, time: Double) {
         let w = indicator.base.width, h = indicator.base.height
         let coral = Color(red: 1, green: 0.43, blue: 0.38)
-        let shell = UnevenRoundedRectangle(topLeadingRadius: indicator.style == .ember ? 0 : h / 2,
-                                           bottomLeadingRadius: h / 2, bottomTrailingRadius: h / 2,
-                                           topTrailingRadius: indicator.style == .ember ? 0 : h / 2)
-            .path(in: CGRect(origin: .zero, size: indicator.base))
-        context.fill(shell, with: .color(Color(white: 0.08).opacity(0.98)))
-        context.stroke(shell, with: .color(.white.opacity(0.22)), lineWidth: 1)
+        if !embedded {
+            let shell = UnevenRoundedRectangle(topLeadingRadius: indicator.style == .ember ? 0 : h / 2,
+                                               bottomLeadingRadius: h / 2, bottomTrailingRadius: h / 2,
+                                               topTrailingRadius: indicator.style == .ember ? 0 : h / 2)
+                .path(in: CGRect(origin: .zero, size: indicator.base))
+            context.fill(shell, with: .color(Color(white: 0.08).opacity(0.98)))
+            context.stroke(shell, with: .color(.white.opacity(0.22)), lineWidth: 1)
+        }
         func sweep(_ x: Double) -> Double {
             pow((1 + cos(time * 8 - x * 0.56)) / 2, 4)
         }
