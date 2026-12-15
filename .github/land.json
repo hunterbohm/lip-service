@@ -1,0 +1,4 @@
+{
+  "no_ci_reason": "No hosted macOS runner. The Swift tests run on the MacBook: cd DictationCore && swift test.",
+  "extra_not_visible": ["scripts/**", "DictationCore/Tests/**", "DictationCore/Sources/DictationCore/TalkReply.swift"]
+}
