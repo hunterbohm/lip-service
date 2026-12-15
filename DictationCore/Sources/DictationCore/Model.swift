@@ -134,6 +134,17 @@ public struct BarRect: Equatable, Sendable {
         return BarRect(x: left.maxX, y: maxY - topInset, width: right.minX - left.maxX, height: topInset)
     }
 
+    /// The recording panel may be much narrower than half the display. Check its actual
+    /// footprint, including hands-free controls and captions, rather than the full screen.
+    public func recordingCeiling(strips: [BarRect], ringing: BarRect?) -> Double? {
+        func intersects(_ other: BarRect) -> Bool {
+            other.minX < maxX && other.maxX > minX && other.minY < maxY && other.maxY > minY
+        }
+        var bottom = strips.lazy.filter { $0.height <= 80 && intersects($0) }.map(\.minY).min()
+        if let ringing, intersects(ringing) { bottom = min(bottom ?? ringing.minY, ringing.minY) }
+        return bottom
+    }
+
     /// Moved, not resized, to lie inside `area` as far as it fits.
     public func moved(into area: BarRect) -> BarRect {
         BarRect(x: min(max(x, area.minX), area.maxX - width), y: min(max(y, area.minY), area.maxY - height),

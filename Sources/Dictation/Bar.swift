@@ -30,10 +30,13 @@ enum BarEvent: Equatable {
     private let area: (@MainActor (_ current: NSScreen?) -> NSRect)?
     private let sampleNotch: NSRect?
     private var usingNotch = false
-    private var notchClear = false
+    var ringingFrame: () -> NSRect? = { nil }
+    var sampleStrips: [BarRect] = []
+    private var strips: [BarRect] = []
+    private var clearanceTimer: Timer?
     private var cameraHousing: NSRect? {
         if area != nil { return sampleNotch }
-        guard let screen, notchClear else { return nil }
+        guard let screen else { return nil }
         return BarRect(screen.frame).cameraHousing(topInset: screen.safeAreaInsets.top,
                                                    left: screen.auxiliaryTopLeftArea.map(BarRect.init),
                                                    right: screen.auxiliaryTopRightArea.map(BarRect.init)).map(NSRect.init)
@@ -87,6 +90,7 @@ enum BarEvent: Equatable {
     private func layout(animated: Bool) {
         let area = currentArea()
         let bodyFrame = layoutBody(in: area, animated: animated)
+        monitorClearance()
         layoutToast(in: area, against: bodyFrame)
     }
 
@@ -98,12 +102,37 @@ enum BarEvent: Equatable {
         guard let screen else { return .zero }
         if screen !== clearedScreen {
             (clearedScreen, cleared) = (screen, OtherBars.clear(screen))
-            notchClear = indicator.useNotch && screen.safeAreaInsets.top > 0 && OtherBars.notchIsClear(screen)
+            strips = indicator.useNotch && screen.safeAreaInsets.top > 0 ? OtherBars.statusStrips() : []
         }
         return cleared
     }
 
-    private func layoutNotch(_ housing: NSRect, words: String, handsFree: Bool, finishing: Bool) -> NSRect {
+    /// A strip can appear mid-sentence, and a callback can finish while hands-free
+    /// dictation stays silent. Only reflow on a change, never during a drag.
+    private func monitorClearance() {
+        guard area == nil, state.body.wordsBar != nil, indicator.useNotch, cameraHousing != nil else {
+            clearanceTimer?.invalidate()
+            clearanceTimer = nil
+            return
+        }
+        guard clearanceTimer == nil else { return }
+        var lastCall = ringingFrame()
+        let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.drag == nil else { return }
+                let next = OtherBars.statusStrips()
+                let call = self.ringingFrame()
+                guard next != self.strips || call != lastCall else { return }
+                self.strips = next
+                lastCall = call
+                self.layout(animated: false)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clearanceTimer = timer
+    }
+
+    private func layoutNotch(_ housing: NSRect, words: String, handsFree: Bool, finishing: Bool, area: inout NSRect) -> NSRect? {
         let view = NotchRecording(housing: housing.size, indicator: indicator, meter: meter, words: words,
                                   handsFree: handsFree, finishing: finishing, agent: state.agent,
                                   onEvent: { [weak self] in self?.onEvent?($0) })
@@ -112,6 +141,12 @@ enum BarEvent: Equatable {
         let height = housing.height + indicator.captionHeight
         let panelWidth = max(view.width, 266)
         let panel = NSRect(x: housing.midX - panelWidth / 2, y: housing.maxY - height, width: panelWidth, height: height)
+        let obstacles = self.area == nil ? strips : sampleStrips
+        if let ceiling = BarRect(panel).recordingCeiling(strips: obstacles, ringing: ringingFrame().map(BarRect.init)) {
+            if edge == .top { area.size.height = max(0, min(area.maxY, ceiling - 8) - area.minY) }
+            return nil
+        }
+        usingNotch = true
         bodyHost.rootView = AnyView(view.frame(maxWidth: .infinity, alignment: .top))
         bodyPanel.hasShadow = false
         bodyPanel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
@@ -123,9 +158,10 @@ enum BarEvent: Equatable {
 
     /// The body's frame, or nil when hidden.
     private func layoutBody(in area: NSRect, animated: Bool) -> NSRect? {
-        if indicator.useNotch, let bar = state.body.wordsBar, let housing = cameraHousing {
-            usingNotch = true
-            return layoutNotch(housing, words: bar.words, handsFree: bar.handsFree, finishing: bar.finishing)
+        var area = area
+        if indicator.useNotch, let bar = state.body.wordsBar, let housing = cameraHousing,
+           let panel = layoutNotch(housing, words: bar.words, handsFree: bar.handsFree, finishing: bar.finishing, area: &area) {
+            return panel
         }
         if usingNotch {
             usingNotch = false
@@ -266,10 +302,8 @@ enum BarEvent: Equatable {
 /// window manager such as OmniWM or AeroSpace with SketchyBar, or a strip another app keeps at a side. Read from the
 /// window list, whose bounds need no permission.
 @MainActor enum OtherBars {
-    static func notchIsClear(_ screen: NSScreen) -> Bool {
-        let frame = BarRect(screen.frame)
-        let clear = frame.clear(of: windows(excludingSystemMenu: true) ?? [], touch: 1)
-        return frame.maxY - clear.maxY <= TalkIsland.barTolerance
+    static func statusStrips() -> [BarRect] {
+        (windows(excludingSystemMenu: true) ?? []).filter { $0.height <= 80 }
     }
 
     static func clear(_ screen: NSScreen) -> NSRect {
