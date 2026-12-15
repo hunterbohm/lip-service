@@ -134,15 +134,18 @@ public struct BarRect: Equatable, Sendable {
         return BarRect(x: left.maxX, y: maxY - topInset, width: right.minX - left.maxX, height: topInset)
     }
 
+    private func intersects(_ other: BarRect) -> Bool {
+        other.minX < maxX && other.maxX > minX && other.minY < maxY && other.maxY > minY
+    }
+
     /// The recording panel may be much narrower than half the display. Check its actual
     /// footprint, including hands-free controls and captions, rather than the full screen.
-    public func recordingCeiling(strips: [BarRect], ringing: BarRect?) -> Double? {
-        func intersects(_ other: BarRect) -> Bool {
-            other.minX < maxX && other.maxX > minX && other.minY < maxY && other.maxY > minY
-        }
-        var bottom = strips.lazy.filter { $0.height <= 80 && intersects($0) }.map(\.minY).min()
-        if let ringing, intersects(ringing) { bottom = min(bottom ?? ringing.minY, ringing.minY) }
-        return bottom
+    public func recordingCeiling(strips: [BarRect], ringing: BarRect?, fallbackArea: BarRect? = nil) -> Double? {
+        let bottom = strips.lazy.filter { $0.height <= 80 && intersects($0) }.map(\.minY).min()
+        // A top strip can push the call below the camera and into the fallback bar's path.
+        guard let ringing, intersects(ringing) || (bottom != nil && fallbackArea?.intersects(ringing) == true)
+        else { return bottom }
+        return min(bottom ?? ringing.minY, ringing.minY)
     }
 
     /// Moved, not resized, to lie inside `area` as far as it fits.

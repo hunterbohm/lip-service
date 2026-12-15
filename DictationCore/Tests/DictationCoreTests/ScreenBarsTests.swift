@@ -28,6 +28,16 @@ import Testing
         #expect(notch.recordingCeiling(strips: [stop], ringing: nil) == 950)
     }
 
+    @Test func aTopStripPushesTheRingingPanelIntoTheFallbackArea() {
+        let notch = BarRect(x: 530, y: 918, width: 452, height: 64)
+        let strip = BarRect(x: 0, y: 918, width: 1512, height: 64)
+        let call = BarRect(x: 496, y: 730, width: 520, height: 180)
+        let area = BarRect(x: 0, y: 0, width: 1512, height: 918)
+        #expect(notch.recordingCeiling(strips: [strip], ringing: call, fallbackArea: area) == 730)
+        let elsewhere = BarRect(x: 1600, y: 730, width: 520, height: 180)
+        #expect(notch.recordingCeiling(strips: [strip], ringing: elsewhere, fallbackArea: area) == 918)
+    }
+
     @Test func unrelatedWindowsLeaveTheNotchAvailable() {
         let notch = BarRect(x: 530, y: 918, width: 452, height: 64)
         let otherDisplay = BarRect(x: 496, y: 982, width: 520, height: 190)

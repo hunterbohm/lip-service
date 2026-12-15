@@ -34,6 +34,7 @@ enum BarEvent: Equatable {
     var sampleStrips: [BarRect] = []
     private var strips: [BarRect] = []
     private var clearanceTimer: Timer?
+    private var lastCall: NSRect?
     private var cameraHousing: NSRect? {
         if area != nil { return sampleNotch }
         guard let screen else { return nil }
@@ -116,15 +117,15 @@ enum BarEvent: Equatable {
             return
         }
         guard clearanceTimer == nil else { return }
-        var lastCall = ringingFrame()
+        lastCall = ringingFrame()
         let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.drag == nil else { return }
                 let next = OtherBars.statusStrips()
                 let call = self.ringingFrame()
-                guard next != self.strips || call != lastCall else { return }
+                guard next != self.strips || call != self.lastCall else { return }
                 self.strips = next
-                lastCall = call
+                self.lastCall = call
                 self.layout(animated: false)
             }
         }
@@ -142,7 +143,8 @@ enum BarEvent: Equatable {
         let panelWidth = max(view.width, 266)
         let panel = NSRect(x: housing.midX - panelWidth / 2, y: housing.maxY - height, width: panelWidth, height: height)
         let obstacles = self.area == nil ? strips : sampleStrips
-        if let ceiling = BarRect(panel).recordingCeiling(strips: obstacles, ringing: ringingFrame().map(BarRect.init)) {
+        if let ceiling = BarRect(panel).recordingCeiling(strips: obstacles, ringing: ringingFrame().map(BarRect.init),
+                                                      fallbackArea: BarRect(area)) {
             if edge == .top { area.size.height = max(0, min(area.maxY, ceiling - 8) - area.minY) }
             return nil
         }
