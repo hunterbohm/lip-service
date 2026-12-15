@@ -71,7 +71,7 @@ struct RecordingBarPage: View {
     }
 
     private var preview: some View {
-        let indicator = Indicator(style: settings.indicatorStyle, size: settings.indicatorSize)
+        let indicator = Indicator(style: settings.indicatorStyle, size: settings.indicatorSize, showLiveWords: settings.showLiveWords)
         let alignment: Alignment = switch edge {
         case .left: .leading
         case .right: .trailing
