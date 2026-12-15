@@ -737,7 +737,7 @@ import os
         bar.render(BarState.derive(hotkey: keyTap.machine, words: words, pending: pending, engine: engineStatus,
                                    notice: notice, showsIdle: !settings.hideBarWhenIdle, agent: agent?.agent, working: agent?.working,
                                    busy: agent?.busy ?? false, talk: live.talk?.bar),
-                   edge: settings.barEdge)
+                   edge: settings.barEdge, indicator: Indicator(style: settings.indicatorStyle, size: settings.indicatorSize))
         island.show(live.talk?.bar ?? ringing?.bar)
         menu.show(engine: engineStatus, keyTapRunning: keyTap.isRunning, waiting: pending)
     }

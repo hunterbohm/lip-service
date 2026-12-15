@@ -56,7 +56,7 @@ The same prompt updates Lip Service to the latest release.
 
 ## Download
 
-Download `Lip-Service-1.0.36.zip` from the [latest release](https://github.com/hunterbohm/lip-service/releases/latest).
+Download `Lip-Service-1.0.37.zip` from the [latest release](https://github.com/hunterbohm/lip-service/releases/latest).
 
 ## Install
 
@@ -81,9 +81,9 @@ Lip Service says in its menu bar menu and on the Home page when a newer release 
 ## Use it
 
 - Hold fn or Right Control, speak, and let go. The text is pasted at the cursor.
+- In **Dictation**, choose Matrix, Reed, Ember Notch or Pearl Goo and a size. Drag the indicator to any screen edge. The newest words appear underneath as you speak.
 - To dictate without holding the key, tap it twice. Press it once more to insert the text, or press Escape to throw it away.
 - To paste your last dictation again, press Control+Command+V. Choose **Paste Original** in the menu bar for the words before corrections and formatting.
-- While you speak, a small dark bar at the bottom of the screen draws your voice as a line of blue braille dots: each column is a moment of your voice, new ones come in at the right and old ones scroll off the left, and a quiet voice still moves it. When you let go, one blue cell sweeps along a dim line until the text is typed. Drag it to the top or to either side of the screen.
 - Lip Service removes filler words such as "um" and fixes capitals and punctuation.
 - **Smart formatting** adds paragraphs, numbered and bulleted lists, and quotation marks where they fit, without you saying "new paragraph" or "quote". Say "first… second… third…" and you get a numbered list. A model on your Mac reads what you said, your pauses, and the kind of app the text goes into. It only adds breaks, list markers and quotes, fixes punctuation, and drops counting words such as "first", so every other word goes in as you said it. To turn it off, clear **Smart formatting** on the **Dictation** page.
 - To teach it a name it gets wrong, open the **Dictionary** page and click **Add Word**. If the name still comes out wrong, add the ways it gets misheard, too.
