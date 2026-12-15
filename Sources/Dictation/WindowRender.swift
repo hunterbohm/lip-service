@@ -71,7 +71,8 @@ private final class RenderWindow: NSWindow {
             ("home-search", { updates.staged = nil; state.search = "profit" }),
             ("dictation", { state.search = ""; state.page = .dictation; window.setContentSize(NSSize(width: 1000, height: 1120)) }),
             ("recording-bar", { state.page = .recordingBar; window.setContentSize(NSSize(width: 880, height: 560)) }),
-            ("ghostwrite-empty", { state.page = .ghostwrite; window.setContentSize(NSSize(width: 1000, height: 640)) }),
+            ("recording-notch", { preferences.change { $0.useNotch = true } }),
+            ("ghostwrite-empty", { preferences.change { $0.useNotch = false }; state.page = .ghostwrite; window.setContentSize(NSSize(width: 1000, height: 640)) }),
             ("ghostwrite", {
                 preferences.change { settings in
                     var hermes = AgentPreset.with(id: "hermes")!.connection()
