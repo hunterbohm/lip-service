@@ -32,6 +32,16 @@ struct DictationPage: View {
                 SectionHeader(title: "Paste last dictation", detail: "Pastes your last dictation again, wherever you are typing.")
                 KeyRow(items: [pasteKey(settings)])
                     .padding(.bottom, 30)
+                SectionHeader(title: "Animation", detail: "Your words appear below the animation as you speak.")
+                TileGroup(kind: .choice, items: IndicatorStyle.allCases.map { style in
+                    .init(title: style.rawValue, isOn: settings.indicatorStyle == style) { preferences.change { $0.indicatorStyle = style } }
+                }, width: 112)
+                .padding(.bottom, 20)
+                SectionHeader(title: "Animation size", detail: "Changes the indicator without shrinking the text.")
+                TileGroup(kind: .choice, items: IndicatorSize.allCases.map { size in
+                    .init(title: size.rawValue, isOn: settings.indicatorSize == size) { preferences.change { $0.indicatorSize = size } }
+                }, width: 104)
+                .padding(.bottom, 30)
                 SectionHeader(title: "Bar position", detail: "Where the bar sits while you talk. You can also drag it.")
                 TileGroup(kind: .choice, items: BarEdge.allCases.map { edge in
                     .init(title: edge.rawValue.capitalized, isOn: settings.barEdge == edge) { preferences.change { $0.barEdge = edge } }

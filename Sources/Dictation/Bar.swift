@@ -13,7 +13,7 @@ enum BarEvent: Equatable {
 /// BarState. It owns only what it shows: the screen it sits on, the voice meter, and a drag in progress.
 @MainActor final class Bar {
     var onEvent: ((BarEvent) -> Void)?
-    /// The voice the scope and the print draw from, taken from the audio thread while listening.
+    /// The voice the indicator and the print draw from, taken from the audio thread while listening.
     let meter: VoiceMeter
     /// The talk island's place on screen while a talk runs, which messages hang under.
     var talkAnchor: NSRect? {
@@ -29,15 +29,16 @@ enum BarEvent: Equatable {
     /// The visible frame of the screen to use. Defaults to the screen the bar is on, or the mouse's.
     private let area: (@MainActor (_ current: NSScreen?) -> NSRect)?
     private var state = BarState(body: .hidden)
+    private var indicator = Indicator()
     private var edge = BarEdge.bottom
     private var screen: NSScreen?
     /// The area `screen` had clear of other apps' bars when the bar last came up, read once per showing.
     private var cleared = NSRect.zero
     private weak var clearedScreen: NSScreen?
     private var drag: Drag?
-    /// The body's capsule on screen, which is smaller than its panel while the scope bar shows.
+    /// The body's capsule on screen, which is smaller than its panel while the recording bar shows.
     private var capsuleFrame = NSRect.zero
-    /// Checks the pointer while the scope bar takes the mouse, so its panel takes clicks only over the capsule.
+    /// Checks the pointer while the recording bar takes the mouse, so its panel takes clicks only over the capsule.
     private var pointer: Timer?
 
     private struct Drag {
@@ -59,7 +60,8 @@ enum BarEvent: Equatable {
 
     /// Shown with orderFrontRegardless, never makeKeyAndOrderFront, so the app never activates and focus stays in
     /// the user's text field.
-    func render(_ next: BarState, edge nextEdge: BarEdge) {
+    func render(_ next: BarState, edge nextEdge: BarEdge, indicator: Indicator = Indicator()) {
+        self.indicator = indicator
         let toastOnHiddenBar = next.body == .hidden && next.toast != nil && state.toast == nil
         if next.body.isActive && !state.body.isActive || toastOnHiddenBar { (screen, clearedScreen) = (nil, nil) }
         let movedEdge = nextEdge != edge
@@ -87,27 +89,28 @@ enum BarEvent: Equatable {
 
     /// The body's frame, or nil when hidden.
     private func layoutBody(in area: NSRect, animated: Bool) -> NSRect? {
-        guard let size = BarStyle.size(of: state.body, edge: edge, agent: state.agent) else {
+        guard let size = BarStyle.size(of: state.body, edge: edge, agent: state.agent, indicator: indicator) else {
             bodyPanel.orderOut(nil)
             // A panel out of view keeps its views running, and the spinner's timeline would redraw 60 times a second.
             bodyHost.rootView = AnyView(EmptyView())
             followPointer()
             return nil
         }
-        bodyHost.rootView = AnyView(BodyView(shown: state.body, agent: state.agent, edge: edge, meter: meter, capsuleWidth: size.width,
+        bodyHost.rootView = AnyView(BodyView(shown: state.body, agent: state.agent, edge: edge, meter: meter, indicator: indicator, capsuleWidth: size.width,
                                              onEvent: { [weak self] in self?.onEvent?($0) },
                                              onDrag: { [weak self] ended in self?.dragged(ended: ended) }))
-        let inset = BarStyle.inset(of: state.body, edge: edge)
+        let attached = edge == .top && indicator.style == .ember && state.body.wordsBar != nil && size.height < BarStyle.height + BarStyle.caption
+        let inset = attached ? 0 : BarStyle.inset(of: state.body, edge: edge)
         let frame = NSRect(edge.place(width: size.width, height: size.height, in: BarRect(area), inset: inset))
-        // While the scope bar shows, its panel covers the widest the capsule can be on this edge, and its shadow past
+        // While the recording bar shows, its panel covers the widest the capsule can be on this edge, and its shadow past
         // it, and never resizes. A change of width animates inside it, so macOS never shows a panel mid-resize with its
         // old content stretched across the new frame.
         let panelFrame = state.body.wordsBar == nil ? frame
             : NSRect(edge.place(width: max(BarStyle.maxWidth, size.width), height: size.height, in: BarRect(area), inset: inset))
                 .insetBy(dx: -BarStyle.shadowMargin, dy: -BarStyle.shadowMargin)
-        capsuleFrame = frame
+        capsuleFrame = state.body.wordsBar == nil ? frame : frame.divided(atDistance: BarStyle.caption, from: .minYEdge).remainder
         followPointer()
-        // The scope bar draws its own shadow, inside its larger panel.
+        // The recording bar draws its own shadow, inside its larger panel.
         bodyPanel.hasShadow = state.body.wordsBar == nil
         if animated, bodyPanel.isVisible, bodyPanel.frame.height == panelFrame.height, bodyPanel.frame != panelFrame, state.body.wordsBar == nil {
             NSAnimationContext.runAnimationGroup { context in
@@ -122,7 +125,7 @@ enum BarEvent: Equatable {
         return frame
     }
 
-    /// The scope bar's panel is larger than its capsule, and an empty part of a panel still takes clicks. So while it
+    /// The recording bar's panel is larger than its capsule, and an empty part of a panel still takes clicks. So while it
     /// shows, the panel takes the mouse only while the pointer is over the capsule or a drag is on, checked 30 times a
     /// second, and a click beside the bar reaches the app under it.
     private func followPointer() {
@@ -191,7 +194,11 @@ enum BarEvent: Equatable {
 
     /// Where the body is on screen, or where it would be, so the agent's card can sit just above it.
     func anchor() -> (frame: NSRect, edge: BarEdge) {
-        if bodyPanel.isVisible { return (capsuleFrame, edge) }
+        if bodyPanel.isVisible {
+            var anchor = capsuleFrame
+            if state.body.wordsBar != nil { anchor.origin.y -= BarStyle.caption; anchor.size.height += BarStyle.caption }
+            return (anchor, edge)
+        }
         let area = currentArea()
         return (NSRect(edge.place(width: 0, height: BarStyle.height, in: BarRect(area),
                                   inset: BarStyle.inset(of: .listening(words: "", handsFree: false), edge: edge))), edge)
@@ -293,23 +300,18 @@ private final class BarHostingView: NSHostingView<AnyView> {
 /// Sizes shared by the views and the layout.
 @MainActor enum BarStyle {
     static let height: CGFloat = 40
-    /// The widest the scope bar's panel is, so a capsule that widens, when a dictation becomes a Ghostwrite and its
+    /// The widest the recording bar's panel is, so a capsule that widens, when a dictation becomes a Ghostwrite and its
     /// agent shows, or narrows, when hands-free ends, animates inside it instead of resizing the panel.
     static let maxWidth: CGFloat = 440
     static let padding: CGFloat = 18
     static let glyphGap: CGFloat = 13
     static let glyphWidth = CGFloat(HalftonePrint.width)
-    /// The scope's cells are monospaced 19 pt, which macOS draws in Apple Braille, pulled 1.5 pt closer.
-    static let scopeSize: CGFloat = 19
-    static let scopeTracking: CGFloat = -1.5
-    static let scopeWidth = (CGFloat(AsciiScope.columns)
-        * (NSAttributedString(string: "⣿", attributes: [.font: NSFont.monospacedSystemFont(ofSize: scopeSize, weight: .regular)]).size().width
-            + scopeTracking)).rounded(.up)
+    static let caption: CGFloat = 32
     static let buttonSize: CGFloat = 24
     static let buttonsWidth = 2 * buttonSize + 6
     static let idle = CGSize(width: 28, height: 14)
     static let toastGap: CGFloat = 8
-    /// How far the scope bar's panel reaches past the capsule on every side, for its shadow.
+    /// How far the recording bar's panel reaches past the capsule on every side, for its shadow.
     static let shadowMargin: CGFloat = 8
     static let toastMaxWidth: CGFloat = 520
     static let toastTitleFont = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
@@ -323,12 +325,12 @@ private final class BarHostingView: NSHostingView<AnyView> {
         return edge.isSide ? 8 : 16
     }
 
-    static func size(of body: BarState.Body, edge: BarEdge, agent: BarAgent? = nil) -> CGSize? {
+    static func size(of body: BarState.Body, edge: BarEdge, agent: BarAgent? = nil, indicator: Indicator) -> CGSize? {
         switch body {
         case .hidden, .talk: nil
         case .idle: edge.isSide ? CGSize(width: idle.height, height: idle.width) : idle
-        case .listening(_, let handsFree): CGSize(width: wordsBarWidth(handsFree: handsFree, agent: agent), height: height)
-        case .transcribing(_, nil): CGSize(width: wordsBarWidth(handsFree: false, agent: agent), height: height)
+        case .listening(_, let handsFree): recordingSize(indicator, handsFree: handsFree, agent: agent)
+        case .transcribing(_, nil): recordingSize(indicator, handsFree: false, agent: agent)
         case .working(let status, _):
             CGSize(width: padding + agentWidth(agent) + glyphWidth + glyphGap + measure(status, statusFont) + padding, height: height)
         case .transcribing(_, .some(let phase)), .preparing(let phase):
@@ -345,9 +347,11 @@ private final class BarHostingView: NSHostingView<AnyView> {
     static let avatarSize: CGFloat = 22
     static let agentFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
 
-    /// The scope bar's width, the same whatever is said: the agent's mark, the scope, and the hands-free buttons.
-    static func wordsBarWidth(handsFree: Bool, agent: BarAgent?) -> CGFloat {
-        padding + agentWidth(agent) + scopeWidth + (handsFree ? glyphGap + buttonsWidth : 0) + padding
+    private static func recordingSize(_ indicator: Indicator, handsFree: Bool, agent: BarAgent?) -> CGSize {
+        let controls = handsFree || agent != nil
+        let extra = controls ? 2 * padding + agentWidth(agent) + (handsFree ? glyphGap + buttonsWidth : 0) : 0
+        return CGSize(width: indicator.dimensions.width + extra,
+                      height: (controls ? height : indicator.dimensions.height) + caption)
     }
 
     /// The text column's width in a toast: each line on one line when it fits, else the widest the toast allows,
@@ -375,7 +379,7 @@ private final class BarHostingView: NSHostingView<AnyView> {
 private extension BarState.Body {
     var isListening: Bool { if case .listening = self { true } else { false } }
     var isTalk: Bool { if case .talk = self { true } else { false } }
-    /// The capsule with the scope, while listening and while the last words are finished. It is one view in both.
+    /// The capsule with the indicator, while listening and while the last words are finished. It is one view in both.
     var wordsBar: (words: String, handsFree: Bool, finishing: Bool)? {
         switch self {
         case .listening(let words, let handsFree): (words, handsFree, false)
@@ -402,17 +406,28 @@ private struct BodyView: View {
     let agent: BarAgent?
     let edge: BarEdge
     let meter: VoiceMeter
-    /// The scope bar's capsule width. Its panel is wider, and a new width animates inside it.
+    let indicator: Indicator
+    /// The width of the indicator plus any hands-free or agent controls.
     let capsuleWidth: CGFloat
     let onEvent: (BarEvent) -> Void
     let onDrag: (_ ended: Bool) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let bar = shown.wordsBar {
-            GrowingBar(width: capsuleWidth, capsule: wordsBar(bar))
-                .animation(reduceMotion ? nil : .timingCurve(0.2, 0.9, 0.3, 1, duration: 0.25), value: capsuleWidth)
-                .gesture(dragging)
+            VStack(alignment: edge == .left ? .leading : edge == .right ? .trailing : .center, spacing: 0) {
+                wordsBar(bar)
+                    .frame(width: capsuleWidth)
+                    .shadow(color: .black.opacity(0.28), radius: 5, y: 1)
+                    .gesture(dragging)
+                Text(verbatim: String(bar.words.suffix(160)).replacingOccurrences(of: "\n", with: " "))
+                    .font(.system(size: 13)).foregroundStyle(.white)
+                    .lineLimit(1).truncationMode(.head)
+                    .padding(.horizontal, 10).frame(height: 26)
+                    .background(BarStyle.fill, in: RoundedRectangle(cornerRadius: 10))
+                    .opacity(bar.words.isEmpty ? 0 : 1)
+                    .frame(maxWidth: 265, alignment: edge == .left ? .leading : edge == .right ? .trailing : .center)
+                    .frame(height: BarStyle.caption, alignment: .bottom)
+            }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .leading : edge == .right ? .trailing : .center)
                 .padding(BarStyle.shadowMargin)
         } else {
@@ -428,13 +443,17 @@ private struct BodyView: View {
             .onEnded { _ in onDrag(true) }
     }
 
-    private func wordsBar(_ bar: (words: String, handsFree: Bool, finishing: Bool)) -> some View {
-        capsule(behind: EmptyView()) {
-            if let agent { AgentChip(agent: agent) }
-            ScopeView(meter: meter, finishing: bar.finishing)
-                .frame(width: BarStyle.scopeWidth, height: BarStyle.height)
-            Spacer(minLength: 0)
-            if bar.handsFree { HandsFreeButtons(onEvent: onEvent) }
+    @ViewBuilder private func wordsBar(_ bar: (words: String, handsFree: Bool, finishing: Bool)) -> some View {
+        let glyph = IndicatorView(indicator: indicator, meter: meter, finishing: bar.finishing)
+        if agent == nil && !bar.handsFree {
+            glyph
+        } else {
+            capsule(behind: EmptyView()) {
+                if let agent { AgentChip(agent: agent) }
+                glyph
+                Spacer(minLength: 0)
+                if bar.handsFree { HandsFreeButtons(onEvent: onEvent) }
+            }.frame(height: BarStyle.height)
         }
     }
 
@@ -486,25 +505,6 @@ private struct BodyView: View {
     }
 }
 
-/// The scope bar's capsule at `width`, with its shadow. Animatable, so while a new width animates SwiftUI draws it at
-/// every width in between, and the capsule and its shadow grow together frame by frame.
-private struct GrowingBar<Capsule: View>: View, Animatable {
-    // SwiftUI reads and writes the animated width off the main actor; a CGFloat is safe to share.
-    nonisolated(unsafe) var width: CGFloat
-    let capsule: Capsule
-
-    nonisolated var animatableData: CGFloat {
-        get { width }
-        set { width = newValue }
-    }
-
-    var body: some View {
-        capsule
-            .frame(width: width, height: BarStyle.height)
-            .shadow(color: .black.opacity(0.28), radius: 5, y: 1)
-    }
-}
-
 /// Runs a time to a value the way a spring-less ease does: each frame closes a share of the gap.
 @MainActor private final class Eased {
     private var value = 0.0
@@ -525,7 +525,7 @@ private struct GrowingBar<Capsule: View>: View, Animatable {
 
 /// Redraws at most 60 times a second, even on a faster screen, or once at the time --render-bar froze, or once when
 /// `still` is set. Nothing here runs once the view is out of the window.
-private struct Ticker<Content: View>: View {
+struct Ticker<Content: View>: View {
     let frozenAt: Double?
     var still = false
     @ViewBuilder let content: (Double) -> Content
@@ -580,45 +580,6 @@ private struct Print: View {
             let x = left + dot.x, y = centerY - dot.y
             context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius)), with: .color(Self.ink))
         }
-    }
-}
-
-/// The scope bar's inside: one line of braille cells. While you talk, a scrolling history of your voice in blue, newest
-/// at the right; while the words are finished, a dim line with one blue cell sweeping along it. With Reduce Motion the
-/// line is still.
-private struct ScopeView: View {
-    let meter: VoiceMeter
-    let finishing: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Ticker(frozenAt: meter.frozenAt, still: reduceMotion) { time in
-            text(for: frame(at: time))
-                .font(.system(size: BarStyle.scopeSize, design: .monospaced))
-                .tracking(BarStyle.scopeTracking)
-                .lineLimit(1)
-                .fixedSize()
-                // A braille cell's dots sit 2 pt low in its line; this centres a full cell in the bar.
-                .offset(y: -2)
-        }
-        .frame(width: BarStyle.scopeWidth, height: BarStyle.height)
-    }
-
-    private func frame(at time: Double) -> AsciiScope.Frame {
-        if finishing { return AsciiScope.transcribing(at: reduceMotion ? nil : time) }
-        if reduceMotion { return AsciiScope.resting }
-        return AsciiScope.listening(peaks: meter.reading(at: time).peaks(columns: AsciiScope.columns, hop: AsciiScope.hop))
-    }
-
-    /// One line of text, each cell in the colour of its state.
-    private func text(for frame: AsciiScope.Frame) -> Text {
-        var line = AttributedString()
-        for (index, cell) in frame.cells.enumerated() {
-            var piece = AttributedString(String(cell))
-            piece.foregroundColor = frame.lit.contains(index) ? Theme.scopeLit : Theme.scopeDim
-            line += piece
-        }
-        return Text(line)
     }
 }
 

@@ -232,6 +232,14 @@ public struct MissingMicrophone: Sendable {
     public mutating func didMention(_ missing: String) { shown = missing }
 }
 
+public enum IndicatorStyle: String, CaseIterable, Codable, Sendable {
+    case matrix = "Matrix", reed = "Reed", ember = "Ember Notch", pearl = "Pearl Goo"
+}
+
+public enum IndicatorSize: String, CaseIterable, Codable, Sendable {
+    case tiny = "Tiny", small = "Small", regular = "Regular"
+}
+
 /// Every switch the user sets, stored in UserDefaults as one JSON value. Keys missing from the stored value take
 /// the defaults below, so a setting added later needs no migration.
 public struct Settings: Equatable, Codable, Sendable {
@@ -245,6 +253,8 @@ public struct Settings: Equatable, Codable, Sendable {
     public var automaticOrder = AutomaticOrder()
     public var sounds = true
     public var barEdge = BarEdge.bottom
+    public var indicatorSize = IndicatorSize.tiny
+    public var indicatorStyle = IndicatorStyle.matrix
     public var hideBarWhenIdle = true
     public var keepHistory = true
     public var showMenuBarIcon = true
@@ -303,6 +313,8 @@ public struct Settings: Equatable, Codable, Sendable {
         automaticOrder = value(.automaticOrder, defaults.automaticOrder)
         sounds = value(.sounds, defaults.sounds)
         barEdge = value(.barEdge, defaults.barEdge)
+        indicatorSize = value(.indicatorSize, defaults.indicatorSize)
+        indicatorStyle = value(.indicatorStyle, defaults.indicatorStyle)
         hideBarWhenIdle = value(.hideBarWhenIdle, defaults.hideBarWhenIdle)
         keepHistory = value(.keepHistory, defaults.keepHistory)
         showMenuBarIcon = value(.showMenuBarIcon, defaults.showMenuBarIcon)
@@ -326,7 +338,7 @@ public struct Settings: Equatable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hotkeys, pasteLast, vocabularyEnabled, microphone, automaticOrder, sounds, barEdge, hideBarWhenIdle, keepHistory, showMenuBarIcon
+        case hotkeys, pasteLast, vocabularyEnabled, microphone, automaticOrder, sounds, barEdge, indicatorSize, indicatorStyle, hideBarWhenIdle, keepHistory, showMenuBarIcon
         case smartSpacing, profiles, snippets, muteWhileDictating, screenNames, learnFixes, smartFormatting, ghostwriteKey, handOffKey, agents
         case liveTalk, sendUsageCount, checkForUpdates, installUpdates
     }
@@ -342,6 +354,8 @@ public struct Settings: Equatable, Codable, Sendable {
         try container.encode(automaticOrder, forKey: .automaticOrder)
         try container.encode(sounds, forKey: .sounds)
         try container.encode(barEdge, forKey: .barEdge)
+        try container.encode(indicatorSize, forKey: .indicatorSize)
+        try container.encode(indicatorStyle, forKey: .indicatorStyle)
         try container.encode(hideBarWhenIdle, forKey: .hideBarWhenIdle)
         try container.encode(keepHistory, forKey: .keepHistory)
         try container.encode(showMenuBarIcon, forKey: .showMenuBarIcon)
