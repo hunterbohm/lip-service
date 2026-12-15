@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the tagged HEAD as a Developer ID signed, Apple-notarized "Lip Service.app", zips it as
 # Lip-Service-<version>.zip, and uploads it to that tag's GitHub release. Usage: release.sh [--no-upload]
-# Run it on a Mac with the Developer ID certificate in its keychain, under `infisical run --` (see docs/reference.md):
+# Run it on a Mac with the Developer ID certificate in its keychain, with signing vars loaded via `secrets get --scope product-hereby` (see docs/reference.md):
 #   LS_SIGN_IDENTITY   the certificate's name, "Developer ID Application: <company> (<team id>)"
 #   LS_TEAM_ID         the ten-character team id; the app only installs updates signed by the team it is signed by
 #   Notarization, one of:  LS_NOTARY_PROFILE (a `notarytool store-credentials` keychain profile), or
@@ -31,7 +31,7 @@ if [[ -z "$LS_NOTARY_PROFILE" ]]; then
     for name in LS_NOTARY_KEY LS_NOTARY_KEY_ID LS_NOTARY_ISSUER; do [[ -n "${!name}" ]] || missing+=("$name (or LS_NOTARY_PROFILE)"); done
 fi
 if [[ ${#missing[@]} -gt 0 ]]; then
-    printf 'Not releasing: missing %s. Run it under `infisical run --`; see docs/reference.md.\n' "${missing[*]}" >&2
+    printf 'Not releasing: missing %s. Run it with signing vars loaded via `secrets get --scope product-hereby`; see docs/reference.md.\n' "${missing[*]}" >&2
     exit 1
 fi
 if [[ ! "$LS_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then printf 'LS_TEAM_ID is not a team id.\n' >&2; exit 1; fi
