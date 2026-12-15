@@ -4,6 +4,8 @@ import SwiftUI
 struct Indicator {
     var style: IndicatorStyle = .matrix
     var size: IndicatorSize = .tiny
+    var showLiveWords = true
+    var captionHeight: CGFloat { showLiveWords ? 32 : 0 }
 
     var base: CGSize {
         switch style {
@@ -22,13 +24,14 @@ struct Indicator {
 
 struct IndicatorView: View {
     let indicator: Indicator
-    let meter: VoiceMeter
+    /// A nil meter animates the settings sample without opening an audio input.
+    let meter: VoiceMeter?
     let finishing: Bool
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        Ticker(frozenAt: meter.frozenAt, still: still) { time in
-            let voice = meter.reading(at: time)
+        Ticker(frozenAt: meter?.frozenAt, still: still) { time in
+            let voice = meter?.reading(at: time)
             Canvas { context, size in
                 context.scaleBy(x: size.width / indicator.base.width, y: size.height / indicator.base.height)
                 draw(in: &context, voice: voice, time: time)
@@ -38,7 +41,7 @@ struct IndicatorView: View {
         .accessibilityLabel(finishing ? "Transcribing" : "Listening")
     }
 
-    private func draw(in context: inout GraphicsContext, voice: VoiceReading, time: Double) {
+    private func draw(in context: inout GraphicsContext, voice: VoiceReading?, time: Double) {
         let w = indicator.base.width, h = indicator.base.height
         let coral = Color(red: 1, green: 0.43, blue: 0.38)
         let shell = UnevenRoundedRectangle(topLeadingRadius: indicator.style == .ember ? 0 : h / 2,
@@ -51,7 +54,11 @@ struct IndicatorView: View {
             pow((1 + cos(time * 8 - x * 0.56)) / 2, 4)
         }
         func level(_ distance: Double) -> Double {
-            still ? 0.36 : min(1, sqrt(voice.level(delay: distance * 0.055)))
+            if still { return 0.36 }
+            let delay = distance * 0.055
+            if let voice { return min(1, sqrt(voice.level(delay: delay))) }
+            let phase = time - delay
+            return 0.5 + 0.3 * sin(phase * 10) + 0.2 * sin(phase * 17)
         }
 
         switch indicator.style {

@@ -58,6 +58,7 @@ import DictationCore
         menu.removeAllItems()
 
         menu.addItem(NSMenuItem(title: "Open Lip Service…", action: #selector(MainWindow.openWindow(_:)), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Recording Bar…", action: #selector(MainWindow.openRecordingBar(_:)), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Set up again…", action: #selector(MainWindow.openSetup(_:)), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(disabled(statusLine))

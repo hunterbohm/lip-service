@@ -56,7 +56,7 @@ The same prompt updates Lip Service to the latest release.
 
 ## Download
 
-Download `Lip-Service-1.0.37.zip` from the [latest release](https://github.com/hunterbohm/lip-service/releases/latest).
+Download `Lip-Service-1.0.38.zip` from the [latest release](https://github.com/hunterbohm/lip-service/releases/latest).
 
 ## Install
 
@@ -81,7 +81,7 @@ Lip Service says in its menu bar menu and on the Home page when a newer release 
 ## Use it
 
 - Hold fn or Right Control, speak, and let go. The text is pasted at the cursor.
-- In **Dictation**, choose Matrix, Reed, Ember Notch or Pearl Goo and a size. Drag the indicator to any screen edge. The newest words appear underneath as you speak.
+- Open **Recording Bar** from the menu bar icon or the sidebar. Preview and choose Matrix, Reed, Ember Notch or Pearl Goo and a size. Drag the indicator to any screen edge. Turn **Show live words** on or off to control the preview beneath the bar.
 - To dictate without holding the key, tap it twice. Press it once more to insert the text, or press Escape to throw it away.
 - To paste your last dictation again, press Control+Command+V. Choose **Paste Original** in the menu bar for the words before corrections and formatting.
 - Lip Service removes filler words such as "um" and fixes capitals and punctuation.

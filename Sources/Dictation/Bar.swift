@@ -99,7 +99,7 @@ enum BarEvent: Equatable {
         bodyHost.rootView = AnyView(BodyView(shown: state.body, agent: state.agent, edge: edge, meter: meter, indicator: indicator, capsuleWidth: size.width,
                                              onEvent: { [weak self] in self?.onEvent?($0) },
                                              onDrag: { [weak self] ended in self?.dragged(ended: ended) }))
-        let attached = edge == .top && indicator.style == .ember && state.body.wordsBar != nil && size.height < BarStyle.height + BarStyle.caption
+        let attached = edge == .top && indicator.style == .ember && state.body.wordsBar != nil && size.height < BarStyle.height + indicator.captionHeight
         let inset = attached ? 0 : BarStyle.inset(of: state.body, edge: edge)
         let frame = NSRect(edge.place(width: size.width, height: size.height, in: BarRect(area), inset: inset))
         // While the recording bar shows, its panel covers the widest the capsule can be on this edge, and its shadow past
@@ -108,7 +108,7 @@ enum BarEvent: Equatable {
         let panelFrame = state.body.wordsBar == nil ? frame
             : NSRect(edge.place(width: max(BarStyle.maxWidth, size.width), height: size.height, in: BarRect(area), inset: inset))
                 .insetBy(dx: -BarStyle.shadowMargin, dy: -BarStyle.shadowMargin)
-        capsuleFrame = state.body.wordsBar == nil ? frame : frame.divided(atDistance: BarStyle.caption, from: .minYEdge).remainder
+        capsuleFrame = state.body.wordsBar == nil ? frame : frame.divided(atDistance: indicator.captionHeight, from: .minYEdge).remainder
         followPointer()
         // The recording bar draws its own shadow, inside its larger panel.
         bodyPanel.hasShadow = state.body.wordsBar == nil
@@ -196,7 +196,7 @@ enum BarEvent: Equatable {
     func anchor() -> (frame: NSRect, edge: BarEdge) {
         if bodyPanel.isVisible {
             var anchor = capsuleFrame
-            if state.body.wordsBar != nil { anchor.origin.y -= BarStyle.caption; anchor.size.height += BarStyle.caption }
+            if state.body.wordsBar != nil { anchor.origin.y -= indicator.captionHeight; anchor.size.height += indicator.captionHeight }
             return (anchor, edge)
         }
         let area = currentArea()
@@ -306,7 +306,6 @@ private final class BarHostingView: NSHostingView<AnyView> {
     static let padding: CGFloat = 18
     static let glyphGap: CGFloat = 13
     static let glyphWidth = CGFloat(HalftonePrint.width)
-    static let caption: CGFloat = 32
     static let buttonSize: CGFloat = 24
     static let buttonsWidth = 2 * buttonSize + 6
     static let idle = CGSize(width: 28, height: 14)
@@ -351,7 +350,7 @@ private final class BarHostingView: NSHostingView<AnyView> {
         let controls = handsFree || agent != nil
         let extra = controls ? 2 * padding + agentWidth(agent) + (handsFree ? glyphGap + buttonsWidth : 0) : 0
         return CGSize(width: indicator.dimensions.width + extra,
-                      height: (controls ? height : indicator.dimensions.height) + caption)
+                      height: (controls ? height : indicator.dimensions.height) + indicator.captionHeight)
     }
 
     /// The text column's width in a toast: each line on one line when it fits, else the widest the toast allows,
@@ -401,6 +400,22 @@ extension NSRect {
     init(_ rect: BarRect) { self.init(x: rect.x, y: rect.y, width: rect.width, height: rect.height) }
 }
 
+struct LiveWords: View {
+    let words: String
+    let edge: BarEdge
+
+    var body: some View {
+        Text(verbatim: String(words.suffix(160)).replacingOccurrences(of: "\n", with: " "))
+            .font(.system(size: 13)).foregroundStyle(.white)
+            .lineLimit(1).truncationMode(.head)
+            .padding(.horizontal, 10).frame(height: 26)
+            .background(BarStyle.fill, in: RoundedRectangle(cornerRadius: 10))
+            .opacity(words.isEmpty ? 0 : 1)
+            .frame(maxWidth: 265, alignment: edge == .left ? .leading : edge == .right ? .trailing : .center)
+            .padding(.top, 6)
+    }
+}
+
 private struct BodyView: View {
     let shown: BarState.Body
     let agent: BarAgent?
@@ -419,14 +434,9 @@ private struct BodyView: View {
                     .frame(width: capsuleWidth)
                     .shadow(color: .black.opacity(0.28), radius: 5, y: 1)
                     .gesture(dragging)
-                Text(verbatim: String(bar.words.suffix(160)).replacingOccurrences(of: "\n", with: " "))
-                    .font(.system(size: 13)).foregroundStyle(.white)
-                    .lineLimit(1).truncationMode(.head)
-                    .padding(.horizontal, 10).frame(height: 26)
-                    .background(BarStyle.fill, in: RoundedRectangle(cornerRadius: 10))
-                    .opacity(bar.words.isEmpty ? 0 : 1)
-                    .frame(maxWidth: 265, alignment: edge == .left ? .leading : edge == .right ? .trailing : .center)
-                    .frame(height: BarStyle.caption, alignment: .bottom)
+                if indicator.showLiveWords {
+                    LiveWords(words: bar.words, edge: edge)
+                }
             }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .left ? .leading : edge == .right ? .trailing : .center)
                 .padding(BarStyle.shadowMargin)

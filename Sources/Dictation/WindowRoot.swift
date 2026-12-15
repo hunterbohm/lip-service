@@ -43,7 +43,8 @@ struct WindowRoot: View {
             switch state.page {
             case .home: HomePage(services: services, state: state)
             case .stats: StatsPage(services: services, state: state)
-            case .dictation: DictationPage(services: services)
+            case .dictation: DictationPage(services: services) { state.page = .recordingBar }
+            case .recordingBar: RecordingBarPage(preferences: services.preferences)
             case .ghostwrite: GhostwritePage(services: services, state: state)
             case .profiles: ProfilesPage(preferences: services.preferences, state: state)
             case .microphone: MicrophonePage(services: services)

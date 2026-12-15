@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DictationPage: View {
     let services: WindowServices
+    let openRecordingBar: () -> Void
     @State private var recording: Slot?
     @State private var problem: String?
 
@@ -21,7 +22,13 @@ struct DictationPage: View {
         let loginItem = services.loginItem
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PageTitle("Dictation")
+                HStack {
+                    PageTitle("Dictation")
+                    Spacer()
+                    Button(action: openRecordingBar) {
+                        Label("Recording Bar…", systemImage: "waveform")
+                    }.buttonStyle(DarkButtonStyle()).padding(.bottom, 22)
+                }
                 SectionHeader(title: "Dictation keys",
                               detail: "Hold one to talk. Tap it twice for hands-free. Click a key to change it.")
                 VStack(alignment: .leading, spacing: 0) {
@@ -32,21 +39,6 @@ struct DictationPage: View {
                 SectionHeader(title: "Paste last dictation", detail: "Pastes your last dictation again, wherever you are typing.")
                 KeyRow(items: [pasteKey(settings)])
                     .padding(.bottom, 30)
-                SectionHeader(title: "Animation", detail: "Your words appear below the animation as you speak.")
-                TileGroup(kind: .choice, items: IndicatorStyle.allCases.map { style in
-                    .init(title: style.rawValue, isOn: settings.indicatorStyle == style) { preferences.change { $0.indicatorStyle = style } }
-                }, width: 112)
-                .padding(.bottom, 20)
-                SectionHeader(title: "Animation size", detail: "Changes the indicator without shrinking the text.")
-                TileGroup(kind: .choice, items: IndicatorSize.allCases.map { size in
-                    .init(title: size.rawValue, isOn: settings.indicatorSize == size) { preferences.change { $0.indicatorSize = size } }
-                }, width: 104)
-                .padding(.bottom, 30)
-                SectionHeader(title: "Bar position", detail: "Where the bar sits while you talk. You can also drag it.")
-                TileGroup(kind: .choice, items: BarEdge.allCases.map { edge in
-                    .init(title: edge.rawValue.capitalized, isOn: settings.barEdge == edge) { preferences.change { $0.barEdge = edge } }
-                }, width: 104)
-                .padding(.bottom, 30)
                 TileGroup(kind: .toggles, items: [
                     toggle("Sounds", "speaker.wave.2", \.sounds, help: "A short sound when dictation starts, ends and is cancelled, and a talk's own when it starts and ends."),
                     toggle("Smart formatting", "text.alignleft", \.smartFormatting,
@@ -54,7 +46,6 @@ struct DictationPage: View {
                     toggle("Smart spacing", "space", \.smartSpacing,
                            help: "Adds a space after the word before the cursor and keeps a sentence you continue lowercase."),
                     toggle("Vocabulary boost", "sparkles", \.vocabularyEnabled, help: "Spells the words in your Dictionary your way."),
-                    toggle("Hide bar when idle", "rectangle.dashed", \.hideBarWhenIdle, help: "Shows the bar only while you talk."),
                     toggle("Mute other audio", "speaker.slash", \.muteWhileDictating,
                            help: "Mutes your Mac's sound while you talk and turns it back on when you stop."),
                 ])
