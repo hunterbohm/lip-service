@@ -108,10 +108,12 @@ enum BarEvent: Equatable {
         return cleared
     }
 
+    private var monitorsStrips: Bool { indicator.useNotch && cameraHousing != nil }
+
     /// A strip can appear mid-sentence, and a callback can finish while hands-free
     /// dictation stays silent. Only reflow on a change, never during a drag.
     private func monitorClearance() {
-        guard area == nil, state.body.wordsBar != nil, indicator.useNotch, cameraHousing != nil else {
+        guard area == nil, state.body.wordsBar != nil, edge == .top || monitorsStrips else {
             clearanceTimer?.invalidate()
             clearanceTimer = nil
             return
@@ -121,7 +123,7 @@ enum BarEvent: Equatable {
         let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.drag == nil else { return }
-                let next = OtherBars.statusStrips()
+                let next = self.monitorsStrips ? OtherBars.statusStrips() : []
                 let call = self.ringingFrame()
                 guard next != self.strips || call != self.lastCall else { return }
                 self.strips = next
@@ -181,6 +183,9 @@ enum BarEvent: Equatable {
                                              onDrag: { [weak self] ended in self?.dragged(ended: ended) }))
         let attached = edge == .top && indicator.style == .ember && state.body.wordsBar != nil && size.height < BarStyle.height + indicator.captionHeight
         let inset = attached ? 0 : BarStyle.inset(of: state.body, edge: edge)
+        if state.body.wordsBar != nil, edge == .top, let call = ringingFrame() {
+            area = NSRect(BarRect(area).belowCallback(BarRect(call)))
+        }
         let frame = NSRect(edge.place(width: size.width, height: size.height, in: BarRect(area), inset: inset))
         // While the recording bar shows, its panel covers the widest the capsule can be on this edge, and its shadow past
         // it, and never resizes. A change of width animates inside it, so macOS never shows a panel mid-resize with its

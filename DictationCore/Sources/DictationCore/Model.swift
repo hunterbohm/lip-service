@@ -138,6 +138,12 @@ public struct BarRect: Equatable, Sendable {
         other.minX < maxX && other.maxX > minX && other.minY < maxY && other.maxY > minY
     }
 
+    /// Keep the top recording bar below a callback on this display, even without a camera cutout.
+    public func belowCallback(_ call: BarRect) -> BarRect {
+        guard intersects(call) else { return self }
+        return BarRect(x: x, y: y, width: width, height: max(0, call.minY - 8 - minY))
+    }
+
     /// The recording panel may be much narrower than half the display. Check its actual
     /// footprint, including hands-free controls and captions, rather than the full screen.
     public func recordingCeiling(strips: [BarRect], ringing: BarRect?, fallbackArea: BarRect? = nil) -> Double? {
