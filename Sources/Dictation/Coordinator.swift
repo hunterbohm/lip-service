@@ -133,6 +133,7 @@ import os
         island.model.onAnswer = { [unowned self] in answerCall() }
         island.model.onDecline = { [unowned self] in endRinging(.declined) }
         island.model.onAction = { [unowned self] words in live.talk?.choose(words) ?? false }
+        bar.ringingFrame = { [weak island] in island?.ringingFrame }
         island.onMoved = { [unowned self] rect in
             bar.talkAnchor = rect
             talkCards.move(under: (rect, .top))

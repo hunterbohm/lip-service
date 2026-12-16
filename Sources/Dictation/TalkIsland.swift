@@ -94,6 +94,16 @@ import SwiftUI
 
     var isVisible: Bool { window.isVisible }
 
+    /// Keep the space reserved while folding away. Geometry arrives after the first
+    /// SwiftUI layout, so allow for a two-line call until its measured size is ready.
+    var ringingFrame: NSRect? {
+        guard isVisible, model.bar?.phase == .ringing else { return nil }
+        let frame = islandRect
+        let width = max(frame.width, TalkIsland.openWidth(model.screen))
+        return NSRect(x: frame.midX - width / 2, y: frame.maxY - max(frame.height, 180),
+                      width: width, height: max(frame.height, 180))
+    }
+
     /// Where the island is now, in screen coordinates.
     var islandRect: NSRect {
         let size = model.islandSize, frame = window.frame

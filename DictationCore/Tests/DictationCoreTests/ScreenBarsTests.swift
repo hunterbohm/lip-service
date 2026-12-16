@@ -17,6 +17,36 @@ import Testing
         #expect(screen.cameraHousing(topInset: 0, left: nil, right: nil) == nil)
     }
 
+    @Test func notchClearsNarrowStripsAndTheWholeRingingPanel() {
+        let notch = BarRect(x: 530, y: 918, width: 452, height: 64)
+        let strip = BarRect(x: 556, y: 940, width: 400, height: 42)
+        let call = BarRect(x: 496, y: 792, width: 520, height: 190)
+        #expect(notch.recordingCeiling(strips: [strip], ringing: nil) == 940)
+        #expect(notch.recordingCeiling(strips: [], ringing: call) == 792)
+        #expect(notch.recordingCeiling(strips: [strip], ringing: call) == 792)
+        let stop = BarRect(x: 965, y: 950, width: 40, height: 32)
+        #expect(notch.recordingCeiling(strips: [stop], ringing: nil) == 950)
+    }
+
+    @Test func aTopStripPushesTheRingingPanelIntoTheFallbackArea() {
+        let notch = BarRect(x: 530, y: 918, width: 452, height: 64)
+        let strip = BarRect(x: 0, y: 918, width: 1512, height: 64)
+        let call = BarRect(x: 496, y: 730, width: 520, height: 180)
+        let area = BarRect(x: 0, y: 0, width: 1512, height: 918)
+        #expect(notch.recordingCeiling(strips: [strip], ringing: call, fallbackArea: area) == 730)
+        let elsewhere = BarRect(x: 1600, y: 730, width: 520, height: 180)
+        #expect(notch.recordingCeiling(strips: [strip], ringing: elsewhere, fallbackArea: area) == 918)
+    }
+
+    @Test func unrelatedWindowsLeaveTheNotchAvailable() {
+        let notch = BarRect(x: 530, y: 918, width: 452, height: 64)
+        let otherDisplay = BarRect(x: 496, y: 982, width: 520, height: 190)
+        let left = BarRect(x: 10, y: 950, width: 400, height: 32)
+        let overlay = BarRect(x: 0, y: 0, width: 1512, height: 982)
+        #expect(notch.recordingCeiling(strips: [left, overlay], ringing: otherDisplay) == nil)
+        #expect(notch.recordingCeiling(strips: [], ringing: nil) == nil)
+    }
+
     @Test func aTilersTopBarIsLeftOut() {
         let omniBar = BarRect(x: -2560, y: 1, width: 2560, height: 32)
         #expect(screen.clear(of: [omniBar]) == BarRect(x: -2560, y: -1047, width: 2560, height: 1048))
