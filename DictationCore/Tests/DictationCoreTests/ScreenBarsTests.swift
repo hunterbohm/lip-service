@@ -17,6 +17,16 @@ import Testing
         #expect(screen.cameraHousing(topInset: 0, left: nil, right: nil) == nil)
     }
 
+    @Test func topRecordingWithoutNotchClearsOnlyItsOwnDisplaysCallback() {
+        let call = BarRect(x: -1540, y: -155, width: 520, height: 180)
+        let area = screen.belowCallback(call)
+        let bar = BarEdge.top.place(width: 266, height: 64, in: area, inset: 0)
+        #expect(bar.maxY == call.minY - 8)
+        #expect(bar.midX == screen.midX)
+        #expect(area.belowCallback(call) == area)
+        #expect(screen.belowCallback(BarRect(x: 100, y: -155, width: 520, height: 180)) == screen)
+    }
+
     @Test func notchClearsNarrowStripsAndTheWholeRingingPanel() {
         let notch = BarRect(x: 530, y: 918, width: 452, height: 64)
         let strip = BarRect(x: 556, y: 940, width: 400, height: 42)
