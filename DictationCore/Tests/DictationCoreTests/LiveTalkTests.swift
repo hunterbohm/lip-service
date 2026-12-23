@@ -670,7 +670,7 @@ import Testing
         let old = #"{"id":"hermes","name":"Hermes","presetID":"hermes","command":["hermes","acp"],"remoteHost":"mini","spokenNames":["Hermes"],"#
             + #""draftOptions":[],"taskOptions":[],"destination":{"agentReply":{}}}"#
         let agent = try JSONDecoder().decode(AgentConnection.self, from: Data(old.utf8))
-        #expect(agent.talkOptions == [.option(id: "model", value: "anthropic:claude-opus-5-5"), .option(id: "reasoning_effort", value: "low")])
+        #expect(agent.talkOptions == [.option(id: "model", value: "anthropic:claude-opus-5-6"), .option(id: "reasoning_effort", value: "low")])
         #expect(agent.talkNote.contains("hermes send -t photon"))
         // It says how to call back without a skill, and a Hermes saved with the earlier note gets this one.
         #expect(agent.talkNote.contains("call-me-back run --about"))

@@ -272,7 +272,7 @@ The microphone is the one dictation uses, picked the same way, so Automatic neve
 
 | Agent | Live talk model |
 | --- | --- |
-| Hermes | Claude Opus 5.5, low reasoning |
+| Hermes | Claude Opus 5.6, low reasoning |
 | Claude Code | its default model, low effort, with the T3 Code tools when T3 Code is connected |
 | Codex, OpenCode, Gemini | their own defaults |
 
