@@ -176,6 +176,13 @@ private func app(_ name: String, _ bundleID: String? = nil) -> HistoryApp { Hist
         #expect(speed?.headline == "You talk at **120 words a minute**, 3.0 times typing speed, and **40%** faster than in August.")
     }
 
+    @Test func aFirstMonthThatRoundsToZeroWordsAMinuteLeavesTheComparisonOut() {
+        let entries = [entry(daysAgo: 70, words: 1, seconds: 180), entry(daysAgo: 1, words: 239, seconds: 60)]
+        #expect(report(entries).months.map(\.wordsPerMinute) == [0, 239])
+        let speed = report(entries).insights.first { $0.kind == .speed }
+        #expect(speed?.headline == "You talk at **60 words a minute**, 1.5 times typing speed.")
+    }
+
     @Test func shortDictationsNeedTenDictationsAndReportTheLongest() {
         let few = (0..<9).map { _ in entry(words: 5) }
         #expect(!kinds(few).contains(.length))

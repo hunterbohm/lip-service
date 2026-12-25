@@ -63,7 +63,9 @@ extension Insight {
         guard report.months.count >= 2, let rate = report.wordsPerMinute, let first = report.months.first,
               let last = report.months.last else { return nil }
         let times = String(format: "%.1f", Double(rate) / UsageReport.typingWordsPerMinute)
-        let gain = Int((Double(last.wordsPerMinute) / Double(first.wordsPerMinute) * 100 - 100).rounded())
+        // A word or two in minutes of audio rounds to 0, and nothing is a percentage faster than 0.
+        let gain = first.wordsPerMinute == 0 ? 0
+            : Int((Double(last.wordsPerMinute) / Double(first.wordsPerMinute) * 100 - 100).rounded())
         let tail = gain >= 1 ? ", and **\(gain)%** faster than in \(report.monthName(first.start))." : "."
         return Insight(kind: .speed, label: "Speed",
                        headline: "You talk at **\(rate) words a minute**, \(times) times typing speed\(tail)", figure: .speedLine)
