@@ -34,6 +34,8 @@ import os
     private var toAgent = false
     private var engineStatus = EngineStatus.loading(.compiling)
     private var pending = 0
+    /// Dictations whose words are known and on their way into a field.
+    private var placing = 0
     private var words = ""
     private var previews: Task<Void, Never>?
     private var last: Insertion?
@@ -250,7 +252,7 @@ import os
 
     /// Whether a restart would cut something short: a dictation or a talk under way, a call ringing, an agent draft open.
     private var isInUse: Bool {
-        keyTap.machine.isCapturing || pending > 0 || toAgent || live.talk != nil || ringing != nil || ghostwriter.isOpen
+        keyTap.machine.isCapturing || pending > 0 || placing > 0 || toAgent || live.talk != nil || ringing != nil || ghostwriter.isOpen
     }
 
     /// Whether the person is using the app, which holds an update back from restarting it by itself: any of those, or a
@@ -565,6 +567,8 @@ import os
     /// Remembers the words, then pastes them where the user released the key. A retry, which the user started later from
     /// the menu, pastes only while focus is still there and never presses Return; otherwise the words wait in the menu.
     private func place(_ dictation: Dictation, from recording: Recording, at target: FocusTarget, retried: Bool) async {
+        placing += 1
+        defer { placing -= 1 }
         menu.rememberOriginal(dictation.raw)
         guard !dictation.text.isEmpty else {
             let heardFiller = !dictation.raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

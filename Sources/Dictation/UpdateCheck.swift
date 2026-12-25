@@ -176,8 +176,10 @@ enum UpdateCheck {
         if systemEnding { UpdateInstall.exchangeAtShutdown(staged) } else { UpdateInstall.applyAtQuit(staged) }
     }
 
-    /// Automatic updates were turned off: the held update is deleted, and only the Update button installs one.
+    /// Automatic updates were turned off: the held update is deleted, and only the Update button installs one. One that a
+    /// click is waiting to install stays.
     func discardStaged() {
+        guard phase != .installing else { return }
         UpdateInstall.discard(removing: staged)
         staged = nil
         failedBackground = nil
