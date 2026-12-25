@@ -35,8 +35,15 @@ public enum SmartSpacing {
         if word == "I" || word.hasPrefix("I'") || word.hasPrefix("I’") { return false }
         if letters.count > 1, letters.allSatisfy(\.isUppercase) { return false }
         if letters.dropFirst().contains(where: \.isUppercase) { return false }
-        return !properNouns.contains { noun in
-            text.hasPrefix(noun) && text.dropFirst(noun.count).first.map { !$0.isLetter && !$0.isNumber } ?? true
+        return !text.starts(withOneOf: properNouns)
+    }
+}
+
+extension String {
+    /// Whether the text starts with one of `names`, spelled exactly like it, and the word ends there.
+    func starts(withOneOf names: [String]) -> Bool {
+        names.contains { name in
+            hasPrefix(name) && dropFirst(name.count).first.map { !$0.isLetter && !$0.isNumber } ?? true
         }
     }
 }
