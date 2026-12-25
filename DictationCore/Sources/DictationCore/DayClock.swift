@@ -25,3 +25,11 @@ struct DayClock {
         return Int(date.timeIntervalSince(start) / 3600)
     }
 }
+
+extension Calendar {
+    /// The start of the day `days` after `day`. Adding days alone keeps the hour, and where the clocks change at midnight
+    /// a day starts at 1 AM, so the day after it would be missed.
+    func day(_ days: Int, after day: Date) -> Date {
+        date(byAdding: .day, value: days, to: day).map(startOfDay) ?? day.addingTimeInterval(Double(days) * 86_400)
+    }
+}

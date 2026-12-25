@@ -126,17 +126,16 @@ public struct UsageReport: Equatable, Sendable {
         var longest = 0, run = 0
         var previous: Date?
         for day in dayList {
-            run = previous.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) == day ? run + 1 : 1
+            run = previous.map({ calendar.day(1, after: $0) }) == day ? run + 1 : 1
             longest = max(longest, run)
             previous = day
         }
         longestStreak = longest
-        var cursor = perDay[today] != nil ? today : calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        var cursor = perDay[today] != nil ? today : calendar.day(-1, after: today)
         var current = 0
         while perDay[cursor] != nil {
             current += 1
-            guard let before = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = before
+            cursor = calendar.day(-1, after: cursor)
         }
         currentStreak = current
         bestDay = dayList.map { BestDay(date: $0, words: perDay[$0]?.words ?? 0) }
@@ -200,9 +199,7 @@ public struct UsageReport: Equatable, Sendable {
 
     /// Every Monday-first week from the first dictation to this one, empty weeks included so a line chart keeps its scale.
     private static func weeks(_ byDay: [(key: Date, value: [HistoryEntry])], today: Date, calendar: Calendar) -> [UsageWeek] {
-        func monday(_ day: Date) -> Date {
-            calendar.date(byAdding: .day, value: -weekday(day, calendar), to: day) ?? day
-        }
+        func monday(_ day: Date) -> Date { calendar.day(-weekday(day, calendar), after: day) }
         guard let first = byDay.first?.key else { return [] }
         let grouped = Dictionary(grouping: byDay) { day, _ in monday(day) }.mapValues { $0.flatMap(\.value) }
         var result: [UsageWeek] = []
@@ -214,8 +211,7 @@ public struct UsageReport: Equatable, Sendable {
             let seconds = timed.reduce(0) { $0 + ($1.audioSeconds ?? 0) }
             result.append(UsageWeek(start: week, words: inWeek.reduce(0) { $0 + $1.words },
                                     wordsPerMinute: seconds > 0 ? Int((Double(timed.reduce(0) { $0 + $1.words }) / (seconds / 60)).rounded()) : nil))
-            guard let next = calendar.date(byAdding: .day, value: 7, to: week) else { break }
-            week = next
+            week = calendar.day(7, after: week)
         }
         return result
     }

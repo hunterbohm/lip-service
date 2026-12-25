@@ -205,13 +205,16 @@ private func app(_ name: String, _ bundleID: String? = nil) -> HistoryApp { Hist
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: zone))
         let entries = (0..<3000).map { index in
-            HistoryEntry(date: now.addingTimeInterval(Double(index - 3000) * 20_969), text: "a b c", audioSeconds: 2, app: nil)
+            HistoryEntry(date: now.addingTimeInterval(Double(index - 3000) * 20_969), text: "a b c", audioSeconds: 60, app: nil)
         }
         let usage = UsageReport(entries: entries.shuffled(), period: .all, now: now, calendar: calendar)
         let days = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.date) }
         #expect(usage.days == days.mapValues { DayTotal(words: $0.count * 3, dictations: $0.count) })
         #expect(Set(usage.months.map(\.start)) == Set(entries.compactMap { calendar.dateInterval(of: .month, for: $0.date)?.start }))
         #expect(usage.weeks.reduce(0) { $0 + $1.words } == 9000)
+        #expect(usage.longestStreak == days.count)
+        #expect(usage.currentStreak == days.count)
+        #expect(HistoryStats(entries, now: now, calendar: calendar).streakDays == days.count)
         var grid = Array(repeating: Array(repeating: 0, count: 24), count: 7)
         for entry in entries {
             let parts = calendar.dateComponents([.weekday, .hour], from: entry.date)
