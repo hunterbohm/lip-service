@@ -32,6 +32,7 @@ final class SpeechEngine: Sendable {
         case configure(Vocabulary?)
         case screenNames([String])
         case preview(any LiveAudio, CheckedContinuation<String?, Never>)
+        case discard
         case dictate(Recording, CheckedContinuation<Dictation, any Error>)
     }
 
@@ -63,8 +64,8 @@ final class SpeechEngine: Sendable {
     func boost(screenNames: [String]) { jobs.yield(.screenNames(screenNames)) }
 
     /// The words so far, without boosting, from the newest 15 s of a capture, so the cost stays flat however long
-    /// it runs. Nil, without decoding, when a dictation is queued. After answering, the worker computes any
-    /// boosting window the capture has completed, so release pays only for the last one.
+    /// it runs. Nil, without decoding, when a dictation is queued. After answering, the worker decodes any window
+    /// the capture has completed, or computes its boosting window, so release pays only for the last ones.
     func preview(_ audio: any LiveAudio) async -> String? {
         await withCheckedContinuation { jobs.yield(.preview(audio, $0)) }
     }
@@ -83,6 +84,9 @@ final class SpeechEngine: Sendable {
             continuation.onTermination = { _ in producer.cancel() }
         }
     }
+
+    /// The capture ended without a dictation, so what was computed from its audio goes now rather than at the next one.
+    func discard() { jobs.yield(.discard) }
 
     /// Release. Runs after any load or warmup ahead of it. A dictation made before the model is ready waits here
     /// with its audio in memory. After a load failure it waits for `retry()`.
@@ -265,6 +269,9 @@ private struct Worker {
                 }
                 continuation.resume(returning: await worker.preview(audio))
                 if queued.isZero { await worker.computeCompletedWindow(of: audio) }
+            case .discard:
+                worker.windows = []
+                await worker.asr.forgetDecodedAhead()
             case .dictate(let recording, let continuation):
                 queued.add(-1)
                 do { continuation.resume(returning: try await worker.transcribe(recording)) } catch {
@@ -352,9 +359,10 @@ private struct Worker {
     /// once a new capture no longer matches them. A closed capture reads as empty, and its windows stay for the
     /// dictation queued behind this preview.
     mutating func computeCompletedWindow(of audio: any LiveAudio) async {
-        guard let booster else { return }
         let count = audio.count
         guard count > 0 else { return }
+        if (try? await asr.decodeAhead(available: count) { audio.samples($0) }) == true { return }
+        guard let booster else { return }
         if let last = windows.last, count < last.range.upperBound { windows = [] }
         guard CtcWindows.window(windows.count).upperBound <= count else { return }
         if let last = windows.last, !audio.samples(last.range).elementsEqual(last.audio) { windows = [] }
@@ -378,7 +386,13 @@ private struct Worker {
         let booster = captureBooster ?? booster, cached = windows
         async let logProbs = booster?.logProbs(samples, reusing: cached)
         let result: ASRResult
-        do { result = try await decode(samples) } catch { result = try await decode(samples) }
+        do {
+            do { result = try await decode(samples) } catch { result = try await decode(samples) }
+        } catch {
+            await asr.forgetDecodedAhead()
+            throw error
+        }
+        await asr.forgetDecodedAhead()
         let decoded = Instant.now
         var boosted: String?
         if let booster, let logProbs = await logProbs { boosted = booster.rescore(result, with: logProbs) }
