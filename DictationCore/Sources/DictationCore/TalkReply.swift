@@ -526,6 +526,9 @@ public struct StepQueue: Sendable {
     private var count = 0
     /// The words of the last new step, before any were swapped for progress.
     private var lastOffered: String?
+    /// The words each tool call with a step of its own last gave, before any were swapped for progress. Kept for the whole
+    /// turn, so an update to a call whose step was skipped or has left the trail isn't taken for a new one.
+    private var offered: [String: String] = [:]
     /// The step that is the agent's own line, while its tool calls still go under it.
     private var agentStep: Int?
     /// Tool calls that go under one of the agent's own lines, so their updates never put a step of their own up.
@@ -553,8 +556,17 @@ public struct StepQueue: Sendable {
     /// Puts tool call `call` under the agent's own line, if one is up or waiting: the first call it covers becomes that
     /// step's call, so its failure shows there. False when no line covers it, and the call gets a step of its own.
     public mutating func claim(call: String, app: StepApp?) -> Bool {
-        if claimed.contains(call) { return true }
-        guard let id = agentStep else { return false }
+        if claimed.contains(call) {
+            // The line keeps its words, but a fuller title can tell which app its call uses.
+            if let app {
+                if step?.call == call { step?.app = app }
+                for index in waiting.indices where waiting[index].call == call { waiting[index].app = app }
+                for index in trail.indices where trail[index].call == call { trail[index].app = app }
+            }
+            return true
+        }
+        // A call that had a step of its own before the line came isn't what the line is about.
+        guard let id = agentStep, offered[call] == nil else { return false }
         if let index = waiting.firstIndex(where: { $0.id == id }) {
             if waiting[index].call == nil { (waiting[index].call, waiting[index].app) = (call, app) }
         } else if step?.id == id {
@@ -576,19 +588,19 @@ public struct StepQueue: Sendable {
         if let call, claimed.contains(call) { return }
         if let call {
             // A call that says the same about itself again keeps the progress words it was given.
-            let before = lastOffered
-            let kept = { (shown: String) in ToolLine.progress.contains(shown) && line == before }
+            let before = offered.updateValue(line, forKey: call)
             if step?.call == call {
-                if let shown = step?.line, !kept(shown) { step?.line = line }
+                if line != before { step?.line = line }
                 step?.app = app
                 return
             }
             if let index = waiting.firstIndex(where: { $0.call == call }) {
-                if !kept(waiting[index].line) { waiting[index].line = line }
+                if line != before { waiting[index].line = line }
                 waiting[index].app = app
                 return
             }
-            if trail.contains(where: { $0.call == call }) { return }
+            // Its step is behind already, or was skipped.
+            if before != nil { return }
         } else if line == (waiting.last ?? step)?.line {
             return
         }
