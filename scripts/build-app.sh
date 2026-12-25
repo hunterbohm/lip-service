@@ -22,6 +22,9 @@ if [[ ! -O "$scratch" ]]; then
     printf '%s belongs to another user. Remove it or build from another account.\n' "$scratch" >&2
     exit 1
 fi
+# Vendor/ is not in git, so a copy left from before a patch changed would be built without a word. This returns at once
+# when the copy is current.
+"$root/scripts/fetch-deps.sh"
 swift build --package-path "$root" --scratch-path "$scratch" -c release
 binary_dir="$(swift build --package-path "$root" --scratch-path "$scratch" -c release --show-bin-path)"
 
