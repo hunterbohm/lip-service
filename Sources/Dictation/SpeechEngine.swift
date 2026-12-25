@@ -248,6 +248,8 @@ private struct Worker {
                 _ = await retryRequests.next()
             }
         }
+        // The first run after a load is slow, so it happens now rather than at the first key press.
+        if queued.isZero { await worker.warm() }
         for await job in jobs {
             switch job {
             case .warm:
