@@ -1,5 +1,5 @@
 #!/bin/bash
-# Vendors FluidAudio at a pinned commit into Vendor/FluidAudio and applies seven patches. The first deletes the
+# Vendors FluidAudio at a pinned commit into Vendor/FluidAudio and applies eight patches. The first deletes the
 # NemoTextProcessing binary target from the Swift 6.2+ manifest. The app never uses that text normalizer, and
 # SwiftPM downloads binary targets with URLSession, which traps (exit 133) when run from an SSH session. The
 # NemoTextProcessing trait stays off, so the text-to-speech frontends pass text through, and Package.swift turns on
@@ -24,15 +24,18 @@
 # v0.18.3 changed ModelHub only in what it purges and how it judges a cache, not where it writes, so the sixth patch
 # is unchanged. The seventh keeps the rescorer from comparing every term with every word letter by letter. SimilarityGate
 # rules out the words that cannot be close enough to a term, and the tokenizer looks a merge up instead of reading the
-# whole merge list for it. Neither changes the output. Safe to rerun, and a change to this script, the guard or the gate
-# re-vendors on the next run.
+# whole merge list for it. Neither changes the output. The eighth adds
+# AsrManager.decodeAhead, which decodes a finished window of a long recording while the key is still held, and has
+# ChunkProcessor use it at release for the same audio. Safe to rerun, and a change to this script or to a file it copies
+# in re-vendors on the next run.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tag=v0.18.3
 commit=c8b41f98eae668794dd0083bbe028fe7e6585051
 dest="$root/Vendor/FluidAudio"
-# The stamp holds a hash of this script, the guard and the gate, so changing a patch re-vendors, not only a new commit.
-digest="$(cat "$0" "$root/scripts/download-guard/DownloadGuard.swift" "$root/scripts/similarity-gate/SimilarityGate.swift" | shasum -a 256 | cut -c1-12)"
+# The stamp holds a hash of this script and the files it copies in, so changing a patch re-vendors, not only a new commit.
+added=("$root/scripts/download-guard/DownloadGuard.swift" "$root/scripts/similarity-gate/SimilarityGate.swift" "$root/scripts/decode-ahead/DecodeAhead.swift")
+digest="$(cat "$0" "${added[@]}" | shasum -a 256 | cut -c1-12)"
 stamp="$dest/.vendored-$commit-$digest"
 [[ -f "$stamp" ]] && exit 0
 
@@ -48,9 +51,9 @@ if [[ "$actual" != "$commit" ]]; then
 fi
 rm -rf "$staging/FluidAudio/.git"
 
-python3 -I - "$staging/FluidAudio" "$root/scripts/download-guard/DownloadGuard.swift" "$root/scripts/similarity-gate/SimilarityGate.swift" <<'PATCH'
+python3 -I - "$staging/FluidAudio" "${added[@]}" <<'PATCH'
 import re, shutil, sys
-package, guard, gate = sys.argv[1], sys.argv[2], sys.argv[3]
+package, guard, gate, ahead = sys.argv[1:]
 path = f"{package}/Package@swift-6.2.swift"
 text = open(path).read()
 patterns = [
@@ -273,6 +276,34 @@ patch(f"{base}/../WordSpotting/BpeTokenizer.swift", [
 """, 1),
 ("""guard let mergeIndex = merges.firstIndex(where: { $0.0 == pair.0 && $0.1 == pair.1 }) else {""",
  """guard let mergeIndex = ranks[Pair(first: pair.0, second: pair.1)] else {""", 1),
+])
+
+decoder = f"{package}/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT"
+shutil.copyfile(ahead, f"{decoder}/DecodeAhead.swift")
+patch(f"{decoder}/AsrManager.swift", [
+("""    internal var asrModels: AsrModels?
+""", """    internal var asrModels: AsrModels?
+
+    /// Windows of the recording in progress, in order from the first. See `decodeAhead`.
+    internal var decodedAhead: [DecodedWindow] = []
+""", 1),
+])
+patch(f"{decoder}/ChunkProcessor.swift", [
+("""                    offset: window.contextStart, count: window.audioEnd - window.contextStart)
+
+                if availableWorkers.isEmpty {
+""", """                    offset: window.contextStart, count: window.audioEnd - window.contextStart)
+
+                if !window.isLastChunk, language == nil,
+                    let ready = await manager.decodedAhead(
+                        window.index, range: window.contextStart..<window.audioEnd, audio: chunkSamplesArray)
+                {
+                    chunkOutputs[window.index] = ready
+                    continue
+                }
+
+                if availableWorkers.isEmpty {
+""", 1),
 ])
 
 download = f"{package}/Sources/FluidAudio/Shared/Download"

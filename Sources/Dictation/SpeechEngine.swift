@@ -63,8 +63,8 @@ final class SpeechEngine: Sendable {
     func boost(screenNames: [String]) { jobs.yield(.screenNames(screenNames)) }
 
     /// The words so far, without boosting, from the newest 15 s of a capture, so the cost stays flat however long
-    /// it runs. Nil, without decoding, when a dictation is queued. After answering, the worker computes any
-    /// boosting window the capture has completed, so release pays only for the last one.
+    /// it runs. Nil, without decoding, when a dictation is queued. After answering, the worker decodes any window
+    /// the capture has completed, or computes its boosting window, so release pays only for the last ones.
     func preview(_ audio: any LiveAudio) async -> String? {
         await withCheckedContinuation { jobs.yield(.preview(audio, $0)) }
     }
@@ -352,9 +352,10 @@ private struct Worker {
     /// once a new capture no longer matches them. A closed capture reads as empty, and its windows stay for the
     /// dictation queued behind this preview.
     mutating func computeCompletedWindow(of audio: any LiveAudio) async {
-        guard let booster else { return }
         let count = audio.count
         guard count > 0 else { return }
+        if (try? await asr.decodeAhead(available: count) { audio.samples($0) }) == true { return }
+        guard let booster else { return }
         if let last = windows.last, count < last.range.upperBound { windows = [] }
         guard CtcWindows.window(windows.count).upperBound <= count else { return }
         if let last = windows.last, !audio.samples(last.range).elementsEqual(last.audio) { windows = [] }
@@ -379,6 +380,7 @@ private struct Worker {
         async let logProbs = booster?.logProbs(samples, reusing: cached)
         let result: ASRResult
         do { result = try await decode(samples) } catch { result = try await decode(samples) }
+        await asr.forgetDecodedAhead()
         let decoded = Instant.now
         var boosted: String?
         if let booster, let logProbs = await logProbs { boosted = booster.rescore(result, with: logProbs) }
