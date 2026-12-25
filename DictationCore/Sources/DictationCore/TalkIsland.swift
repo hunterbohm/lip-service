@@ -315,7 +315,7 @@ public enum TalkIsland {
                                      "touch", "chmod", "sudo", "open", "ruby", "gem", "bundle", "rails", "gh", "hermes",
                                      "t3-run", "kb", "launchctl", "defaults", "tail", "grep", "rg", "sed", "awk", "export"]
         // A script counts only where a command has it, at the start or after what runs it: "Updated deploy.sh" is prose.
-        let scripts = /\s*(([Rr]un|bash|sh|zsh|source|perl|tsx|ts-node)\s+)?(~|\.{0,2})\/?[\w.\/-]*\.(py|sh|js|mjs|ts|rb|swift|pl)(\s|$)/
+        let scripts = /\s*(([Rr]un|(\S*\/env\s+)?(\S*\/)?(bash|sh|zsh|source|perl|tsx|ts-node|python3?|node|ruby|swift))\s+)?(~|\.{0,2})\/?[\w.\/-]*\.(py|sh|js|mjs|ts|rb|swift|pl)(\s|$)/
         for line in text.split(whereSeparator: \.isNewline) {
             let first = line.split(separator: " ").first.map(String.init) ?? ""
             if programs.contains(first) || first.hasPrefix("./") || first.hasPrefix("~/") { return true }

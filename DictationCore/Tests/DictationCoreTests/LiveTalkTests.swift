@@ -560,7 +560,8 @@ import Testing
         #expect(TalkIsland.notice(.text("echo \"$HOME\" > output_file")) == nil)
         #expect(TalkIsland.notice(.text("git push -u origin main")) == nil)
         for command in ["npm install", "git status", "python script.py", "./build.sh", "run scripts/test.sh now", "t3-run status",
-                        "deploy.sh", "scripts/test.sh quick", "bash deploy.sh", "tsx tools/build.ts", "Run scripts/test.sh now", "Tested:\n  zsh tools/check.sh"] {
+                        "deploy.sh", "scripts/test.sh quick", "bash deploy.sh", "/bin/bash deploy.sh", "/usr/bin/env python3 tools/check.py",
+                        "tsx tools/build.ts", "Run scripts/test.sh now", "Tested:\n  zsh tools/check.sh"] {
             #expect(TalkIsland.notice(.text(command)) == nil, "\(command)")
         }
         // Prose that only mentions a tool is still a notice.
