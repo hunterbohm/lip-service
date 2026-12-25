@@ -197,4 +197,26 @@ private func app(_ name: String, _ bundleID: String? = nil) -> HistoryApp { Hist
         #expect(report(past).insights.first { $0.kind == .habit }?.headline == "Your longest streak was **4 days**. You're on day 1 of a new one.")
         #expect(!kinds([entry(words: 1)]).contains(.habit))
     }
+
+    /// Two years of dictations at odd minutes, in zones whose days change length by an hour, by half an hour, at
+    /// midnight, or never, counted here by asking the calendar about every entry.
+    @Test(arguments: ["America/Chicago", "Australia/Lord_Howe", "America/Santiago", "Asia/Kolkata"])
+    func daysWeeksMonthsAndHoursMatchTheCalendarAcrossClockChanges(zone: String) throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: zone))
+        let entries = (0..<3000).map { index in
+            HistoryEntry(date: now.addingTimeInterval(Double(index - 3000) * 20_969), text: "a b c", audioSeconds: 2, app: nil)
+        }
+        let usage = UsageReport(entries: entries.shuffled(), period: .all, now: now, calendar: calendar)
+        let days = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.date) }
+        #expect(usage.days == days.mapValues { DayTotal(words: $0.count * 3, dictations: $0.count) })
+        #expect(Set(usage.months.map(\.start)) == Set(entries.compactMap { calendar.dateInterval(of: .month, for: $0.date)?.start }))
+        #expect(usage.weeks.reduce(0) { $0 + $1.words } == 9000)
+        var grid = Array(repeating: Array(repeating: 0, count: 24), count: 7)
+        for entry in entries {
+            let parts = calendar.dateComponents([.weekday, .hour], from: entry.date)
+            grid[((parts.weekday ?? 0) + 5) % 7][parts.hour ?? 0] += 3
+        }
+        #expect(usage.wordsByWeekdayHour == grid)
+    }
 }

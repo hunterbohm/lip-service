@@ -68,7 +68,8 @@ public struct HistoryStats: Equatable, Sendable {
         let minutes = timed.reduce(0) { $0 + ($1.audioSeconds ?? 0) } / 60
         wordsPerMinute = timed.isEmpty ? nil : Int((Double(timed.reduce(0) { $0 + $1.words }) / minutes).rounded())
 
-        let days = Set(entries.map { calendar.startOfDay(for: $0.date) })
+        var clock = DayClock(calendar: calendar)
+        let days = Set(entries.map { clock.day(of: $0.date) })
         var day = days.contains(today) ? today : calendar.date(byAdding: .day, value: -1, to: today) ?? today
         var streak = 0
         while days.contains(day) {
