@@ -183,6 +183,12 @@ private func app(_ name: String, _ bundleID: String? = nil) -> HistoryApp { Hist
         #expect(speed?.headline == "You talk at **60 words a minute**, 1.5 times typing speed.")
     }
 
+    @Test func aMonthOfExactlyOneMinuteCountsInAnyOrder() {
+        for seconds in [[16.3, 11.4, 32.3], [32.3, 16.3, 11.4]] {
+            #expect(report(seconds.map { entry(daysAgo: 1, words: 40, seconds: $0) }).months.map(\.wordsPerMinute) == [120])
+        }
+    }
+
     @Test func shortDictationsNeedTenDictationsAndReportTheLongest() {
         let few = (0..<9).map { _ in entry(words: 5) }
         #expect(!kinds(few).contains(.length))

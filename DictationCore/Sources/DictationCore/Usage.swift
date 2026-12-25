@@ -142,9 +142,10 @@ public struct UsageReport: Equatable, Sendable {
             .reduce(nil as BestDay?) { best, day in day.words > (best?.words ?? 0) ? day : best }
 
         weeks = Self.weeks(byDay, today: today, calendar: calendar)
+        // Recordings that add up to exactly the minimum can sum to a hair below it, depending on their order.
         months = Dictionary(grouping: byDay) { day, _ in calendar.dateInterval(of: .month, for: day)?.start ?? day }
         .compactMap { month, days in
-            rate(days.flatMap(\.value)).flatMap { $0.seconds >= Self.monthMinimumSeconds ? UsageMonth(start: month, wordsPerMinute: Int($0.wordsPerMinute.rounded())) : nil }
+            rate(days.flatMap(\.value)).flatMap { $0.seconds >= Self.monthMinimumSeconds - 0.001 ? UsageMonth(start: month, wordsPerMinute: Int($0.wordsPerMinute.rounded())) : nil }
         }
         .sorted { $0.start < $1.start }
 
