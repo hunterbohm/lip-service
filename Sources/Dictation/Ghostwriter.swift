@@ -151,7 +151,13 @@ import os
         Task {
             let recording = await recording.value
             guard self.run === run else { return }
-            guard let recording else { return cancelled() }
+            guard let recording else {
+                // A press since then speaks another change to the same draft, and has its own end.
+                guard !self.changing else { return }
+                cancelled()
+                onNotice?(.failed(DictationTrouble.noAudio.message))
+                return
+            }
             let words: String
             do {
                 words = try await engine.dictate(recording).text
