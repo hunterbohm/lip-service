@@ -20,7 +20,7 @@ import sys
 import tempfile
 import urllib.request
 
-# The Phonon voices the settings offer, from the pack's voices/ folder. Keep in step with OnMacVoice.offered.
+# The Phonon voices the settings offer, from the pack's voices/ folder. Keep in step with OnMacVoice.phononVoices.
 PHONON_VOICES = ["en_us_Preston", "en_us_Easton", "en_us_Miles", "en_us_Harper", "en_us_Zoey", "en_gb_Hugh", "en_gb_Freya"]
 
 # kind is "model" for a speech model and "voice" for a voice pack. folder is the repository's folder in FluidAudio's
