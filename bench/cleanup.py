@@ -27,7 +27,10 @@ V2 = os.environ.get("PROMPT") == "v2"
 FILLER_RE = re.compile(r"(?i),?\s*\b(?<!\w-)(?!(?-i:ER|MM)\b)(?!(?<=\d )mm\b)(um+|uh+|erm|er|ah|hmm+|mm+)\b(?!-\w)\s*,?")
 YOU_KNOW_RE = re.compile(r"(?i)(,\s*|^\s*)(you know|i mean)(,\s*|\s*$)")
 PROPER = VOCAB + "Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April June July August September October November December".split()
-PROPER_RE = [(re.compile(r"(?i)\b%s\b" % re.escape(v)), v) for v in PROPER]
+PROPER += ["n8n", "npm", "iPhone", "C++", ".NET"]  # so the parity fixtures cover a small first letter and a symbol at an edge
+PROPER_RE = [(re.compile(r"(?i)(?<!\w)%s(?!\w)" % re.escape(v)), v) for v in PROPER]
+# A name spelled with a small first letter, such as n8n, stays as it is at the start of a sentence.
+SENTENCE_START_RE = re.compile(r"(^|[.!?]\s+)(?!(?:%s)(?!\w))([a-z])" % "|".join(map(re.escape, PROPER)))
 QUESTION_START = re.compile(r"(?i)^(do|does|did|can|could|would|will|is|are|was|were|should|what|why|how|when|where|who|which|have|has)\b")
 
 
@@ -42,7 +45,7 @@ def deterministic(text):
     t = re.sub(r"([,;:])\1+", r"\1", t)
     t = re.sub(r"\s+", " ", t).strip()
     t = re.sub(r"^(?:\.{2,}|[,;:\s]|\.(?!\w))+", "", t)
-    t = re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
+    t = SENTENCE_START_RE.sub(lambda m: m.group(1) + m.group(2).upper(), t)
     if t and t[-1] not in ".!?":
         last = re.split(r"[.!?]\s+", t)[-1]
         t = t.rstrip(",;:") + ("?" if QUESTION_START.match(last) else ".")

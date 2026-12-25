@@ -162,6 +162,37 @@ private func scores(_ flat: [Double]) -> WordScores {
         #expect(text == "He \"said hello\"")
     }
 
+    /// `text` with its own marks and no other change, apart from what `edit` does to the labels.
+    private func rendered(_ text: String, keeping terms: [String] = [], edit: (inout [LayoutLabel]) -> Void = { _ in }) -> String {
+        let words = text.split(separator: " ").map(String.init)
+        var labels = words.map { LayoutLabel(punct: SmartLayout.marks.firstIndex(of: SmartLayout.split($0).mark)!) }
+        edit(&labels)
+        return SmartLayout.render(words: words, labels: labels, keeping: terms)
+    }
+
+    @Test("a dictionary word keeps its capitals at a sentence start, in a list and after a removed stop")
+    func dictionaryWordsKeepTheirCapitals() {
+        let terms = ["n8n", "npm", "the Hub", "Hermes", "Home Assistant"]
+        #expect(rendered("n8n is down. npm's next. the Hub is not. the rest is.", keeping: terms)
+            == "n8n is down. npm's next. the Hub is not. The rest is.")
+        #expect(rendered("npm install n8n start", keeping: terms) { labels in for i in [0, 2] { labels[i].item = 1 } }
+            == "1. npm install\n2. n8n start")
+        #expect(rendered("Restart it. Hermes hung. Home Assistant died. Then wait.", keeping: terms) { labels in
+            for i in [1, 3, 6] { labels[i].punct = 0 }
+        } == "Restart it Hermes hung Home Assistant died then wait.")
+    }
+
+    @Test("the formatter hands the dictionary words to the rules")
+    func formatKeepsDictionaryWords() {
+        let none = FormatterConfig.Cut(brk: 1, item: 1, quote: 1, drop: 1, minWordsForBreaks: 0)
+        let config = FormatterConfig(maxTokens: 32, start: 0, end: 2, pad: 1, appTokens: ["unknown": 4], pauseTokens: [], cut: none, model: "")
+        let formatter = LayoutFormatter(encoder: LayoutEncoder(bpe: ByteLevelBPE(vocab: [:], merges: []), config: config))
+        let text = formatter.format("n8n is down", app: nil, gaps: nil, keeping: ["n8n"]) { ids, _ in
+            [Float](repeating: 0, count: ids.count * WordScores.width)
+        }
+        #expect(text == "n8n is down")
+    }
+
     @Test("formatting only drops words, never adds or changes them", arguments: layoutFixtures.indices)
     func keepsWords(_ i: Int) {
         let fixture = layoutFixtures[i]

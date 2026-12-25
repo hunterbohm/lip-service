@@ -205,6 +205,8 @@ public enum PunctuationRestore {
 public struct TextFinisher: Sendable {
     private let aliases: AliasRules
     private let cleanup: Cleanup
+    /// The names whose spelling `finish` keeps: the terms that are not everyday words, and the calendar names.
+    public let properNouns: [String]
 
     /// Nil when vocabulary is off, which drops aliases and term casing. Calendar casing and cleanup still run.
     /// `everydayWords` are the terms, lowercased, that are also ordinary English words, such as Notion or Linear.
@@ -213,7 +215,8 @@ public struct TextFinisher: Sendable {
     public init(vocabulary: Vocabulary?, everydayWords: Set<String> = []) {
         let terms = vocabulary?.terms ?? []
         aliases = AliasRules(terms: terms)
-        cleanup = Cleanup(properNouns: terms.map(\.text).filter { !everydayWords.contains($0.lowercased()) } + Cleanup.calendarNames)
+        properNouns = terms.map(\.text).filter { !everydayWords.contains($0.lowercased()) } + Cleanup.calendarNames
+        cleanup = Cleanup(properNouns: properNouns)
     }
 
     public func finish(raw: String, boosted: String?) -> String {
