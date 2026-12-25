@@ -289,15 +289,21 @@ public enum SmartLayout {
         labels[count.leadIn ?? count.start].brk = 2
     }
 
-    public static func render(words: [String], labels: [LayoutLabel]) -> String {
+    /// `terms` are the names the words are spelled with, and one of them keeps its capitals wherever it lands.
+    public static func render(words: [String], labels: [LayoutLabel], keeping terms: [String] = []) -> String {
         var out = ""
         var number = 0
         var inList = false
         var first = true
         var previousMark = ""
         var previousHeardMark = "."
+        var afterAbbreviation = false
         var spokenNumber: Int?
-        for (word, label) in zip(words, labels) {
+        let longestTerm = terms.map { $0.split(separator: " ").count }.max() ?? 0
+        func startsTerm(_ i: Int) -> Bool {
+            String(words[i...].prefix(longestTerm).joined(separator: " ").drop { openQuotes.contains($0) }).starts(withOneOf: terms)
+        }
+        for (i, (word, label)) in zip(words, labels).enumerated() {
             let parts = split(word)
             let heardAfterStop = [".", "?", "!"].contains(previousHeardMark)
             previousHeardMark = parts.mark
@@ -329,9 +335,17 @@ public enum SmartLayout {
             } else if heardAfterStop, plainWord, !label.capital {
                 core = core.prefix(1).lowercased() + rest
             }
+            // An abbreviation's period is part of it, so it stays whatever mark follows. It may not end a sentence, so the
+            // next word on the line keeps its case, as in Cleanup.
+            let withPeriod = parts.core + "."
+            let isAbbreviation = word.contains(withPeriod) && WritingStyle.abbreviationAtEnd.matches(withPeriod)
+            let mayContinue = afterAbbreviation && brk == 0 && label.item == 0 && ["", "."].contains(previousMark)
+            if startsTerm(i) || isAbbreviation || mayContinue { core = parts.core }
             let mark = marks[label.punct]
             previousMark = mark
-            out += separator + (label.quoteOpens ? "\"" : "") + core + mark + (label.quoteCloses ? "\"" : "")
+            afterAbbreviation = isAbbreviation
+            out += separator + (label.quoteOpens ? "\"" : "") + core + (isAbbreviation && mark != "." ? "." : "") + mark
+                + (label.quoteCloses ? "\"" : "")
             first = false
             spokenNumber = nil
         }
@@ -470,7 +484,7 @@ public struct LayoutFormatter: Sendable {
     public init(encoder: LayoutEncoder) { self.encoder = encoder }
 
     /// `predict` takes one window's ids and mask and returns its logits, `maxTokens` rows of `WordScores.width`.
-    public func format(_ text: String, app: ProfileGroup?, gaps: [Double]?,
+    public func format(_ text: String, app: ProfileGroup?, gaps: [Double]?, keeping terms: [String] = [],
                        predict: (_ ids: [Int32], _ mask: [Int32]) throws -> [Float]) rethrows -> String {
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return text }
@@ -483,7 +497,8 @@ public struct LayoutFormatter: Sendable {
                 scores[word] = WordScores(logits: logits[start..<start + WordScores.width])
             }
         }
-        return SmartLayout.render(words: words, labels: SmartLayout.decide(words: words, scores: scores, cut: encoder.config.cut))
+        return SmartLayout.render(words: words, labels: SmartLayout.decide(words: words, scores: scores, cut: encoder.config.cut),
+                                  keeping: terms)
     }
 }
 
