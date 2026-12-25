@@ -123,7 +123,7 @@ private struct UpdateAvailable: View {
     var body: some View {
         switch updates.phase {
         case .installing:
-            Notice(tone: .info, title: "Updating to Lip Service \(release.version)", detail: "Lip Service will quit and open again.") {
+            Notice(tone: .info, title: "Updating to Lip Service \(release.version)", detail: "Lip Service will quit and open again, once any dictation, talk or draft is done.") {
                 ProgressView().controlSize(.small)
             }
         case .preparing:

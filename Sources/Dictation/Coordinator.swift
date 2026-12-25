@@ -156,6 +156,7 @@ import os
             }
         }
         preferences.onChange = { [unowned self] old, new in apply(old, new) }
+        updates.isInUse = { [unowned self] in isInUse }
         microphone.onFailure = { [unowned self] error in
             if let talk = live.talk { return talk.end(.failed(error.localizedDescription)) }
             stopPreviews()
@@ -247,12 +248,14 @@ import os
         render()
     }
 
-    /// Whether the person is using the app, which holds an update back from restarting it: a dictation or a talk under
-    /// way, a call ringing, an agent draft open, or a window of the app in front.
-    private var busyForUpdate: Bool {
+    /// Whether a restart would cut something short: a dictation or a talk under way, a call ringing, an agent draft open.
+    private var isInUse: Bool {
         keyTap.machine.isCapturing || pending > 0 || toAgent || live.talk != nil || ringing != nil || ghostwriter.isOpen
-            || (NSApp.isActive && NSApp.windows.contains { $0.isVisible && !($0 is NSPanel) })
     }
+
+    /// Whether the person is using the app, which holds an update back from restarting it by itself: any of those, or a
+    /// window of the app in front.
+    private var busyForUpdate: Bool { isInUse || (NSApp.isActive && NSApp.windows.contains { $0.isVisible && !($0 is NSPanel) }) }
 
     /// Double-tapping Left Control starts a talk only with the setting on and no dictation key on Left Control.
     private func updateTalkKey() {
