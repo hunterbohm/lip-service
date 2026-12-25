@@ -266,6 +266,18 @@ private struct Rig {
         #expect(VoiceExamples.pick(from: history, for: slack.bundleID, profiles: profiles) == ["newest one in slack now", "older one in slack today"])
     }
 
+    @Test func voiceExamplesStopAtEightAndAnUnlistedAppCountsAsEverythingElse() {
+        let slack = HistoryApp(name: "Slack", bundleID: "com.tinyspeck.slackmacgap")
+        let unlisted = HistoryApp(name: "Unlisted", bundleID: "com.example.unlisted")
+        let history = (1...12).flatMap { number in
+            [HistoryEntry(text: "slack message number \(number)", audioSeconds: 2, app: slack),
+             HistoryEntry(text: "other message number \(number)", audioSeconds: 2, app: number.isMultiple(of: 2) ? unlisted : nil)]
+        }
+        let newest = (5...12).reversed()
+        #expect(VoiceExamples.pick(from: history, for: slack.bundleID, profiles: .defaults) == newest.map { "slack message number \($0)" })
+        #expect(VoiceExamples.pick(from: history, for: nil, profiles: .defaults) == newest.map { "other message number \($0)" })
+    }
+
     @Test func agentEntriesStayOutOfTheStats() {
         let now = Date()
         let entries = [HistoryEntry(date: now, text: "one two three", audioSeconds: 1, app: nil),
