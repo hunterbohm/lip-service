@@ -84,8 +84,10 @@ heard=$(grep -c '"audio":0\.[0-9]' "$out/smoke.log" || true)
 if [[ "$(rounds_in "$out/smoke.log")" == 5 && "$heard" == 5 ]]; then say "mic smoke: PASS (5 rounds, audio in $heard)"; else say "mic smoke: FAIL ($(rounds_in "$out/smoke.log") rounds, audio in $heard, see smoke.log)"; fi
 
 # Starts and stops the microphone `soak_rounds` times with no device change, and passes only when the number of engines
-# the app keeps does not grow, its memory grows less than 5 MB after round 50, and no round records nothing. Extra
-# arguments go to --mic-start.
+# the app keeps does not grow, its memory grows less than 5 MB after round 50, and no round records nothing. The
+# healthy runs in #74 ended between 1.8 MB under and 0.2 MB over round 50, so a leak has to add up to 6.8 MB to be sure
+# to fail: about 5 KB a round in 1500 rounds, and 15 KB in 500. A leaked engine is about 18 KB. Extra arguments go to
+# --mic-start.
 soak() {
     local name="$1" label="$2"
     shift 2

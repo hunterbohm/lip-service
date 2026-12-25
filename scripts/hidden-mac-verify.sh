@@ -7,9 +7,11 @@
 # Bluetooth, which the copy has none of, to run the Bluetooth path. A last run does that while the churn tool switches the
 # device's sample rate back and forth, as a headset does. It copies the results and any Dictation crash reports back, takes
 # a screenshot, and always stops the copy. It mutes the copy first, so the tests make no sound on the mini.
+# --quick is for work in progress. It runs every check with soaks of 500 rounds instead of 1500, which saves about 15
+# minutes and misses a small memory leak (see soak in hidden-mac-vm.sh). Do the full run before a release.
 #
-# usage: scripts/hidden-mac-verify.sh [--job NAME] [--app PATH] [--rounds N] [--cycles N] [--soak-rounds N] [--results DIR]
-#                                     [--keep] [--skip-models]
+# usage: scripts/hidden-mac-verify.sh [--job NAME] [--app PATH] [--rounds N] [--cycles N] [--soak-rounds N] [--quick]
+#                                     [--results DIR] [--keep] [--skip-models]
 # Run it on the MacBook, or on the mini itself. HIDDEN_MAC_HOST names the mini's ssh host and hostname (default mini).
 # Exits 0 when every check passes, 1 when one fails, 2 when the setup fails.
 set -euo pipefail
@@ -29,12 +31,17 @@ while (($#)); do
         --rounds) rounds="$2"; shift 2 ;;
         --cycles) cycles="$2"; shift 2 ;;
         --soak-rounds) soak_rounds="$2"; shift 2 ;;
+        --quick) soak_rounds=500; shift ;;
         --results) results="$2"; shift 2 ;;
         --keep) keep=1; shift ;;
         --skip-models) skip_models=1; shift ;;
-        *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+        *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
     esac
 done
+if [[ ! "$soak_rounds" =~ ^[1-9][0-9]*$ ]] || ((soak_rounds < 100)); then
+    printf -- '--soak-rounds must be 100 or more: the soak measures memory growth from round 50. --quick runs 500.\n' >&2
+    exit 2
+fi
 results="${results:-$root/.tmp/hidden-mac-verify/$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$results"
 
@@ -104,7 +111,7 @@ vm "cd ~/ls-verify && chmod +x audio-churn hidden-mac-vm.sh scripts/fetch-models
 skip=""
 ((skip_models)) && skip="SKIP_MODELS=1"
 vm "cd ~/ls-verify && ROUNDS=$rounds CYCLES=$cycles SOAK_ROUNDS=$soak_rounds $skip nohup ./hidden-mac-vm.sh > out/run.log 2>&1 < /dev/null & echo started" > /dev/null
-printf 'Running on %s. This takes about 30 minutes, or 40 on a copy that has no speech models yet.\n' "$job"
+printf 'Running on %s. This takes about 30 minutes, or 15 with --quick, and 10 more on a copy that has no speech models yet.\n' "$job"
 
 waited=0
 until vm "test -e ~/ls-verify/out/done" > /dev/null 2>&1; do

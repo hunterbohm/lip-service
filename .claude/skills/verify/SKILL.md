@@ -12,23 +12,26 @@ Hunter's MacBook and the mini's own screen are his. Test on your own copy of the
 From the repo, on the MacBook or on the mini:
 
 ```sh
-scripts/hidden-mac-verify.sh
+scripts/hidden-mac-verify.sh --quick   # for work in progress, about 15 minutes
+scripts/hidden-mac-verify.sh           # the full run, about 30 minutes
 ```
 
-Run it as a background command and wait for it. It takes about 30 minutes, or 40 on a copy with no speech models yet.
+Run it as a background command and wait for it. A copy with no speech models yet takes about 10 minutes more.
+
+`--quick` runs every check, with soaks of 500 rounds instead of 1500. One more engine kept, one silent round or one crash still fails it. Its memory check finds a leak of about 15 KB a round, where the full run finds about 5 KB, and it has a third of the rounds to meet a rare failure. So do the full run before a release, and when your change could leak a little memory on each dictation. Say in your report which one you ran.
 
 It builds the app (`--app PATH` uses one you built), starts a fresh copy of the hidden Mac, mutes the copy, installs the app, grants the microphone, and runs:
 
 - `--self-test`: the speech model hears the bundled clip.
 - A microphone smoke test: 5 start and stop rounds, each must record audio.
-- A soak: 1500 start and stop rounds of 0.4 s, 0.05 s apart, with no device change. It fails if the number of engines the app keeps grows, if its memory grows 5 MB or more after round 50, or if a round records nothing.
+- A soak: 1500 start and stop rounds (500 with `--quick`) of 0.4 s, 0.05 s apart, with no device change. It fails if the number of engines the app keeps grows, if its memory grows 5 MB or more after round 50, or if a round records nothing.
 - The same soak with every input reported as Bluetooth (`--mic-start --as-bluetooth`), so the Bluetooth stop and start path runs. It passes under the same rules.
 - An idle churn: the app waits with its microphone ready while `scripts/audio-churn.swift` adds and removes audio devices, moves the default input, and changes sample rates.
 - A busy churn: the same, while the microphone starts and stops 100 times.
 - The busy churn again with every input reported as Bluetooth.
 - 150 rounds as Bluetooth while `audio-churn --flip` switches the device between two sample rates about once per round, as a headset does between call and playback quality. It fails if the app keeps 15 or more new engines.
 
-Options: `--rounds N` and `--cycles N` make the busy churn longer, `--soak-rounds N` sets the soak, `--results DIR` moves the results, `--skip-models` skips the model download, `--job NAME` names the copy.
+Options: `--rounds N` and `--cycles N` make the busy churn longer, `--soak-rounds N` sets the soak (100 or more), `--results DIR` moves the results, `--skip-models` skips the model download, `--job NAME` names the copy.
 
 ## Read the result
 
