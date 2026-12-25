@@ -8,6 +8,8 @@ struct DecodedAhead: Sendable {
     var gaps: [Range<Int>: ChunkProcessor.Decoded] = [:]
     /// How many windows had every gap in them looked at.
     var windowsRepaired = 0
+    /// The words of those windows, up to where the next one can still change them.
+    var words: ASRResult?
 
     func holds(_ samples: [Float], at range: Range<Int>) -> Bool {
         range.upperBound <= audio.count && audio[range].elementsEqual(samples)
@@ -66,10 +68,14 @@ extension AsrManager {
         let frame = ASRConstants.samplesPerEncoderFrame
         let places = (0...count).map(aheadWindow)
         do {
-            try await ChunkProcessor(audioSamples: decodedAhead.audio).findGaps(
+            let tokens = try await ChunkProcessor(audioSamples: decodedAhead.audio).findGaps(
                 in: decodedAhead.windows, places: places.map { .init(decodeStart: $0.start / frame, end: $0.range.upperBound / frame) },
                 using: self)
             decodedAhead.windowsRepaired = count
+            decodedAhead.words = processTranscriptionResult(
+                tokenIds: tokens.map(\.token), timestamps: tokens.map(\.timestamp), confidences: tokens.map(\.confidence),
+                tokenDurations: tokens.map(\.duration), encoderSequenceLength: 0, audioSampleCount: decodedAhead.audio.count,
+                processingTime: 0)
             return false
         } catch let gap as GapNotDecoded {
             var state = TdtDecoderState.make(decoderLayers: decoderLayerCount)
@@ -80,6 +86,12 @@ extension AsrManager {
             decodedAhead.gaps[gap.range] = decoded
             return true
         }
+    }
+
+    /// The words so far that later audio cannot change, once every gap in them was looked at, and how many windows they
+    /// come from.
+    public var wordsAhead: (result: ASRResult, windows: Int)? {
+        decodedAhead.words.map { ($0, decodedAhead.windowsRepaired) }
     }
 
     /// The decode of a window around a gap, if it was done ahead from the same audio.
@@ -117,7 +129,8 @@ extension ChunkProcessor {
 
     /// Joins the windows as `process` does and searches the result for gaps, throwing `GapNotDecoded` at the first one that
     /// is not decoded yet. `places` has one more window, the next, whose words can still change what comes after its start.
-    func findGaps(in windows: [[TokenWindow]], places: [WindowFrames], using manager: AsrManager) async throws {
+    /// Returns the words before that.
+    func findGaps(in windows: [[TokenWindow]], places: [WindowFrames], using manager: AsrManager) async throws -> [TokenWindow] {
         let vocabulary = await manager.vocabulary, modelVersion = await manager.modelVersion
         let safeIds = Self.spliceSafeTokenIds(vocabulary: vocabulary, modelVersion: modelVersion)
         let caseVariantIds = Self.caseVariantCanonicalIds(vocabulary: vocabulary)
@@ -129,8 +142,8 @@ extension ChunkProcessor {
         }
         tokens = collapseSeamWordDuplicates(Self.enforceMonotonicTimestamps(tokens), vocabulary: vocabulary)
         tokens = Array(tokens.prefix(while: { $0.timestamp < places[windows.count].decodeStart }))
-        guard tokens.count > 1 else { return }
-        _ = try await repairSeamGaps(
+        guard tokens.count > 1 else { return tokens }
+        return try await repairSeamGaps(
             in: tokens, using: [manager], decoderLayers: await manager.decoderLayerCount, maxModelSamples: ASRConstants.maxModelSamples,
             ladderSeconds: [], minGapSeconds: await manager.seamGapRepairMinGapSeconds, speechRmsThreshold: try adaptiveSpeechRmsThreshold(),
             spliceSafeTokenIds: safeIds, vocabulary: vocabulary, language: nil, onlyDecoded: true)

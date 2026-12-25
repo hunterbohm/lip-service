@@ -121,6 +121,14 @@ private struct CachedWindow: Sendable {
     var logProbs: LogProbs
 }
 
+/// A few seconds around a doubtful pronoun, decoded again while the key was held, with the audio it came from.
+private struct CachedReplay: Sendable {
+    var range: Range<Int>
+    var speed: Double
+    var audio: [Float]
+    var replay: PronounCheck.Replay
+}
+
 /// Vocabulary boosting in two halves, which together do what `VocabularyBoostingSession.rescore` does in one call.
 /// The CTC model's log-probabilities depend only on audio, so they can be computed before release. Rescoring
 /// needs the final transcript.
@@ -237,6 +245,9 @@ private struct Worker {
     var lastRun: Instant?
     /// Boosting windows of the capture in progress, in order from the first.
     var windows: [CachedWindow] = []
+    /// Pronouns of the capture in progress decoded again, and how many windows of it had all of theirs done.
+    var replays: [CachedReplay] = []
+    var windowsReplayed = 0
 
     static func run(jobs: AsyncStream<SpeechEngine.Job>, retries: AsyncStream<Void>, vocabulary: Vocabulary?,
                     options: SpeechEngine.Options, queued: DictationCount,
@@ -270,7 +281,7 @@ private struct Worker {
                 continuation.resume(returning: await worker.preview(audio))
                 if queued.isZero { await worker.computeCompletedWindow(of: audio) }
             case .discard:
-                worker.windows = []
+                (worker.windows, worker.replays, worker.windowsReplayed) = ([], [], 0)
                 await worker.asr.forgetDecodedAhead()
             case .dictate(let recording, let continuation):
                 queued.add(-1)
@@ -363,7 +374,27 @@ private struct Worker {
         guard count > 0 else { return }
         if (try? await asr.decodeAhead(available: count) { audio.samples($0) }) == true { return }
         if await computeBoostingWindow(of: audio, count: count) { return }
-        _ = try? await asr.decodeGapAhead()
+        if (try? await asr.decodeGapAhead()) == true { return }
+        await computeReplay(of: audio, count: count)
+    }
+
+    /// Runs the pronoun check on the words so far, up to the first replay it asks for that is not decoded yet.
+    private mutating func computeReplay(of audio: any LiveAudio, count: Int) async {
+        guard let ahead = await asr.wordsAhead, let last = ahead.result.tokenTimings?.last else { return }
+        if ahead.windows < windowsReplayed { (replays, windowsReplayed) = ([], 0) }
+        guard ahead.windows > windowsReplayed else { return }
+        // A window that reaches the last word would end elsewhere once more words follow.
+        let settled = Int(last.startTime * Recording.sampleRate)
+        var computed: CachedReplay?
+        _ = await checkPronouns(ahead.result, sampleCount: count) { range, speed in
+            guard range.upperBound <= settled, computed == nil else { return nil }
+            let samples = audio.samples(range)
+            if let known = replays.last(where: { $0.range == range && $0.speed == speed }), known.audio == samples { return known.replay }
+            guard samples.count == range.count, let replay = await decodeAgain(samples, speed: speed) else { return nil }
+            computed = CachedReplay(range: range, speed: speed, audio: samples, replay: replay)
+            return replay
+        }
+        if let computed { replays.append(computed) } else { windowsReplayed = ahead.windows }
     }
 
     private mutating func computeBoostingWindow(of audio: any LiveAudio, count: Int) async -> Bool {
@@ -385,7 +416,7 @@ private struct Worker {
         let captureBooster = capture?.take(), screenTerms = captureBooster == nil ? 0 : screenNames.count
         defer {
             lastRun = .now
-            windows = []
+            (windows, replays, windowsReplayed) = ([], [], 0)
             boost(screenNames: [])
         }
         let samples = Self.padded(recording.samples)
@@ -409,7 +440,11 @@ private struct Worker {
         if whole, boosted == nil {
             boosted = await checkPronoun(result, samples: samples)
         } else {
-            pronouns = await checkPronouns(result, samples: samples)
+            pronouns = await checkPronouns(result, sampleCount: samples.count) { [replays] range, speed in
+                let audio = Array(samples[range])
+                if let known = replays.last(where: { $0.range == range && $0.speed == speed }), known.audio == audio { return known.replay }
+                return await decodeAgain(audio, speed: speed)
+            }
         }
         let rescored = Instant.now
         let text: String
@@ -452,19 +487,20 @@ private struct Worker {
     }
 
     /// Every separated weak pronoun of a long recording, each replayed on a few seconds of audio around it.
-    private func checkPronouns(_ result: ASRResult, samples: [Float]) async -> PronounCheck.Outcome {
+    private func checkPronouns(_ result: ASRResult, sampleCount: Int,
+                               replay: (Range<Int>, Double) async -> PronounCheck.Replay?) async -> PronounCheck.Outcome {
         guard let timings = result.tokenTimings else { return PronounCheck.Outcome() }
         return await PronounCheck.recheck(
             text: result.text, tokens: timings.map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) },
-            confidence: timings.map(\.confidence), sampleCount: samples.count
-        ) { range, speed in
-            guard !Task.isCancelled,
-                  let replay = try? await decode(Self.padded(PronounCheck.resample(Array(samples[range]), speed: speed))),
-                  let pieces = replay.tokenTimings else { return nil }
-            return PronounCheck.Replay(text: replay.text,
-                                       tokens: pieces.map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) },
-                                       confidence: pieces.map(\.confidence))
-        }
+            confidence: timings.map(\.confidence), sampleCount: sampleCount, replay: replay)
+    }
+
+    private func decodeAgain(_ samples: [Float], speed: Double) async -> PronounCheck.Replay? {
+        guard !Task.isCancelled, let replay = try? await decode(Self.padded(PronounCheck.resample(samples, speed: speed))),
+              let pieces = replay.tokenTimings else { return nil }
+        return PronounCheck.Replay(text: replay.text,
+                                   tokens: pieces.map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) },
+                                   confidence: pieces.map(\.confidence))
     }
 
     private static func padded(_ samples: [Float]) -> [Float] {
