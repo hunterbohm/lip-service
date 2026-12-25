@@ -1,0 +1,25 @@
+{
+  "extra_not_visible": [
+    "scripts/**",
+    "bench/**",
+    "DictationCore/Tests/**",
+    "DictationCore/Sources/DictationCore/AutoLevel.swift",
+    "DictationCore/Sources/DictationCore/Boosting.swift",
+    "DictationCore/Sources/DictationCore/CommonWords.swift",
+    "DictationCore/Sources/DictationCore/CorrectionPolicy.swift",
+    "DictationCore/Sources/DictationCore/FixLearning.swift",
+    "DictationCore/Sources/DictationCore/Formatting.swift",
+    "DictationCore/Sources/DictationCore/Lossy.swift",
+    "DictationCore/Sources/DictationCore/ModelPinning.swift",
+    "DictationCore/Sources/DictationCore/PinnedFormatter.swift",
+    "DictationCore/Sources/DictationCore/PinnedModels.swift",
+    "DictationCore/Sources/DictationCore/PronounCheck.swift",
+    "DictationCore/Sources/DictationCore/PronounEdit.swift",
+    "DictationCore/Sources/DictationCore/ScreenNames.swift",
+    "DictationCore/Sources/DictationCore/SmartSpacing.swift",
+    "DictationCore/Sources/DictationCore/Text.swift",
+    "DictationCore/Sources/DictationCore/ToolFreeDraft.swift",
+    "DictationCore/Sources/DictationCore/UsageCount.swift",
+    "DictationCore/Sources/DictationCore/WordAlignment.swift"
+  ]
+}
