@@ -298,7 +298,11 @@ public enum SmartLayout {
         var previousMark = ""
         var previousHeardMark = "."
         var spokenNumber: Int?
-        for (word, label) in zip(words, labels) {
+        let longestTerm = terms.map { $0.split(separator: " ").count }.max() ?? 0
+        func startsTerm(_ i: Int) -> Bool {
+            String(words[i...].prefix(longestTerm).joined(separator: " ").drop { openQuotes.contains($0) }).starts(withOneOf: terms)
+        }
+        for (i, (word, label)) in zip(words, labels).enumerated() {
             let parts = split(word)
             let heardAfterStop = [".", "?", "!"].contains(previousHeardMark)
             previousHeardMark = parts.mark
@@ -330,6 +334,7 @@ public enum SmartLayout {
             } else if heardAfterStop, plainWord, !label.capital {
                 core = core.prefix(1).lowercased() + rest
             }
+            if core != parts.core, startsTerm(i) { core = parts.core }
             let mark = marks[label.punct]
             previousMark = mark
             out += separator + (label.quoteOpens ? "\"" : "") + core + mark + (label.quoteCloses ? "\"" : "")

@@ -93,12 +93,16 @@ public struct Cleanup: Sendable {
         + "March April June July August September October November December").split(separator: " ").map(String.init)
 
     private let properNouns: [(Pattern, String)]
+    private let sentenceStart: Pattern
 
     public init(properNouns: [String]) {
-        self.properNouns = properNouns.map { noun in
-            (Pattern("(?i)\\b" + NSRegularExpression.escapedPattern(for: noun) + "\\b"),
-             NSRegularExpression.escapedTemplate(for: noun))
+        let escaped = properNouns.map(NSRegularExpression.escapedPattern(for:))
+        // Not \b, which finds no word edge beside the symbols of C++ or .NET.
+        self.properNouns = zip(escaped, properNouns).map { pattern, noun in
+            (Pattern("(?i)(?<!\\w)" + pattern + "(?!\\w)"), NSRegularExpression.escapedTemplate(for: noun))
         }
+        // A name spelled with a small first letter, such as n8n, stays as it is at the start of a sentence.
+        sentenceStart = Pattern("(^|[.!?]\\s+)(?!(?:" + escaped.joined(separator: "|") + ")(?!\\w))([a-z])")
     }
 
     /// Not "the ER", "5 MM" or "10 mm", and not half of "Uh-huh" or "Mm-hmm".
@@ -111,7 +115,6 @@ public struct Cleanup: Sendable {
     private static let repeatedPunctuation = Pattern("([,;:])\\1+")
     private static let whitespace = Pattern("\\s+")
     private static let leadingPunctuation = Pattern("^(?:\\.{2,}|[,;:\\s]|\\.(?!\\w))+")
-    private static let sentenceStart = Pattern("(^|[.!?]\\s+)([a-z])")
     private static let sentenceBreak = Pattern("[.!?]\\s+")
     private static let questionStart = Pattern(
         "(?i)^(do|does|did|can|could|would|will|is|are|was|were|should|what|why|how|when|where|who|which|have|has)\\b")
@@ -130,7 +133,7 @@ public struct Cleanup: Sendable {
         t = Self.repeatedPunctuation.replace(t, template: "$1")
         t = Self.whitespace.replace(t, template: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         t = Self.leadingPunctuation.replace(t, template: "")
-        t = Self.sentenceStart.replace(t) { match in match(1) + match(2).uppercased() }
+        t = sentenceStart.replace(t) { match in match(1) + match(2).uppercased() }
         guard let end = t.last, !".!?".contains(end) else { return t }
         let lastSentence = Self.sentenceBreak.split(t).last ?? t
         while let end = t.last, ",;:".contains(end) { t.removeLast() }
