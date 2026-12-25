@@ -284,8 +284,8 @@ patch(f"{decoder}/AsrManager.swift", [
 ("""    internal var asrModels: AsrModels?
 """, """    internal var asrModels: AsrModels?
 
-    /// Windows of the recording in progress, in order from the first. See `decodeAhead`.
-    internal var decodedAhead: [DecodedWindow] = []
+    /// What was decoded of the recording in progress. See `decodeAhead`.
+    internal var decodedAhead = DecodedAhead()
 """, 1),
 ])
 patch(f"{decoder}/ChunkProcessor.swift", [

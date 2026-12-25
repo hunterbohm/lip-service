@@ -32,6 +32,7 @@ final class SpeechEngine: Sendable {
         case configure(Vocabulary?)
         case screenNames([String])
         case preview(any LiveAudio, CheckedContinuation<String?, Never>)
+        case discard
         case dictate(Recording, CheckedContinuation<Dictation, any Error>)
     }
 
@@ -83,6 +84,9 @@ final class SpeechEngine: Sendable {
             continuation.onTermination = { _ in producer.cancel() }
         }
     }
+
+    /// The capture ended without a dictation, so what was computed from its audio goes now rather than at the next one.
+    func discard() { jobs.yield(.discard) }
 
     /// Release. Runs after any load or warmup ahead of it. A dictation made before the model is ready waits here
     /// with its audio in memory. After a load failure it waits for `retry()`.
@@ -265,6 +269,9 @@ private struct Worker {
                 }
                 continuation.resume(returning: await worker.preview(audio))
                 if queued.isZero { await worker.computeCompletedWindow(of: audio) }
+            case .discard:
+                worker.windows = []
+                await worker.asr.forgetDecodedAhead()
             case .dictate(let recording, let continuation):
                 queued.add(-1)
                 do { continuation.resume(returning: try await worker.transcribe(recording)) } catch {
@@ -379,7 +386,12 @@ private struct Worker {
         let booster = captureBooster ?? booster, cached = windows
         async let logProbs = booster?.logProbs(samples, reusing: cached)
         let result: ASRResult
-        do { result = try await decode(samples) } catch { result = try await decode(samples) }
+        do {
+            do { result = try await decode(samples) } catch { result = try await decode(samples) }
+        } catch {
+            await asr.forgetDecodedAhead()
+            throw error
+        }
         await asr.forgetDecodedAhead()
         let decoded = Instant.now
         var boosted: String?

@@ -159,6 +159,7 @@ import os
         microphone.onFailure = { [unowned self] error in
             if let talk = live.talk { return talk.end(.failed(error.localizedDescription)) }
             stopPreviews()
+            engine.discard()
             keyTap.abort()
             endAgentCapture()
             show(.failed(error.localizedDescription))
@@ -435,6 +436,7 @@ import os
                 capture += 1
                 stopPreviews()
                 microphone.cancel()
+                engine.discard()
                 endAgentCapture()
             case .finish:
                 capture += 1
