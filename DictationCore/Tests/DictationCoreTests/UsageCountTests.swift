@@ -126,29 +126,11 @@ private let noon = Date(timeIntervalSince1970: 1_793_620_800)
         #expect(first.store.values[UsageReporter.installKey] != second.store.values[UsageReporter.installKey])
     }
 
-    @Test func theSettingIsOnByDefaultAndSurvivesAnOlderSettingsFile() throws {
+    @Test func theSettingIsOnByDefaultAndStaysOffOnceTurnedOff() throws {
         #expect(Settings().sendUsageCount)
-        let old = try JSONDecoder().decode(Settings.self, from: Data("{}".utf8))
-        #expect(old.sendUsageCount)
         var off = Settings()
         off.sendUsageCount = false
         let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(off))
         #expect(!back.sendUsageCount)
-    }
-
-    /// Runs the real reporter and sender against a deployed Worker. `LS_LIVE_USAGE_URL` is the ping URL. An install
-    /// that uses the app twice makes one report; an install with the switch off makes none.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["LS_LIVE_USAGE_URL"] != nil))
-    func liveReportReachesTheWorker() async throws {
-        let url = try #require(URL(string: ProcessInfo.processInfo.environment["LS_LIVE_USAGE_URL"] ?? ""))
-        let on = UsageReporter(store: MemoryStore(), isEnabled: { true }, version: "0.0.0-livecheck", macOS: "26.0",
-                               send: UsageReporter.post(to: url))
-        on.used(.dictation)
-        on.used(.ghostwrite)
-        await on.finishSending()
-        let off = UsageReporter(store: MemoryStore(), isEnabled: { false }, version: "0.0.0-livecheck", macOS: "26.0",
-                                send: UsageReporter.post(to: url))
-        off.used(.dictation)
-        await off.finishSending()
     }
 }

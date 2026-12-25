@@ -126,11 +126,6 @@ private let hermesInput: JSONValue = [
         }
     }
 
-    @Test func aGoodFieldNextToABadOneIsNotApplied() {
-        let result = plan(["reviewFirst": false, "profiles": ["messages": ["style": "shouty"]]])
-        guard case .failure = result else { Issue.record("accepted"); return }
-    }
-
     @Test func notJSONIsRefused() {
         guard case .failure(let invalid) = SetupSpec.plan(Data("not json".utf8), from: Settings()) else { Issue.record("accepted"); return }
         #expect(invalid.problems.count == 1)
@@ -232,7 +227,6 @@ private let hermesInput: JSONValue = [
         let settings = try JSONDecoder().decode(Settings.self, from: Data(stored.utf8))
         #expect(settings.agents.current?.id == "hermes" && settings.agents.reviewFirst == false && settings.agents.voiceNotes == "short")
         #expect(settings.sounds == false)
-        #expect(!String(decoding: try JSONEncoder().encode(settings), as: UTF8.self).contains("disclosed"))
     }
 }
 

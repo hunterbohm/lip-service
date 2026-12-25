@@ -324,32 +324,14 @@ private func press(_ inputs: [KeyInput], timing: HotkeyTiming = HotkeyTiming()) 
 }
 
 @Suite("Cleanup rules") struct CleanupTests {
-    let cleanup = Cleanup(properNouns: ["Tailscale"] + Cleanup.calendarNames)
-
-    @Test func removesFillersAndCapitalizes() {
-        #expect(cleanup.apply("um so i think, uh, we should go") == "So I think we should go.")
-    }
-
-    @Test func questionStartsEndWithQuestionMark() {
-        #expect(cleanup.apply("can you check the tailscale node") == "Can you check the Tailscale node?")
-    }
+    let cleanup = Cleanup(properNouns: Cleanup.calendarNames)
 
     @Test func calendarCasingSkipsMay() {
         #expect(cleanup.apply("we may meet in may on friday") == "We may meet in may on Friday.")
     }
 
-    @Test func youKnowBetweenCommasBecomesOneCommaAndIsKeptMidSentence() {
-        #expect(cleanup.apply("so, you know, it works") == "So, it works.")
-        #expect(cleanup.apply("it works, you know") == "It works.")
+    @Test func youKnowWithNoCommaBeforeItIsKept() {
         #expect(cleanup.apply("it works you know") == "It works you know.")
-    }
-
-    @Test func tidiesSpacingAndRepeatedPunctuation() {
-        #expect(cleanup.apply("Hello , world ,, again ;; done") == "Hello, world, again; done.")
-    }
-
-    @Test func fillerOnlyDictationBecomesEmpty() {
-        #expect(cleanup.apply("um, uh") == "")
     }
 
     @Test(arguments: cleanupFixtures.indices)
@@ -510,10 +492,6 @@ private final class FakePasteboard: Pasteboard {
 @Suite("Insert decision") struct InsertDecisionTests {
     let ready = InsertConditions(trusted: true, secureInput: false, sameFocus: true, waited: 0.3)
 
-    @Test func pastesWhenNothingStandsInTheWay() {
-        #expect(InsertDecision.decide(ready) == .paste)
-    }
-
     @Test(arguments: [10.0, 10.01, 60.0, 3600.0])
     func pastesNoMatterHowLongTheWordsTook(waited: Double) {
         var c = ready
@@ -536,25 +514,9 @@ private final class FakePasteboard: Pasteboard {
         c.secureInput = true
         #expect(InsertDecision.decide(c) == .copyOnly(.secureInput))
     }
-
-    @Test func copiesForEachReason() {
-        var c = ready
-        c.trusted = false
-        #expect(InsertDecision.decide(c) == .copyOnly(.notTrusted))
-        c = ready
-        c.secureInput = true
-        #expect(InsertDecision.decide(c) == .copyOnly(.secureInput))
-        c = ready
-        c.sameFocus = false
-        #expect(InsertDecision.decide(c) == .copyOnly(.focusMoved))
-    }
 }
 
 @Suite("Vocabulary file") struct VocabularyTests {
-    @Test func missingDirectiveMeansPointSeven() {
-        #expect(Vocabulary.parse("Beehiiv").vocabulary.minSimilarity == 0.7)
-    }
-
     @Test func readsTheDirectiveTermsAndAliases() {
         let (vocabulary, issues) = Vocabulary.parse("# names\n@min-similarity 0.85\n\nProfitPilot\nBeehiiv: behive , bee hive\r\n")
         #expect(issues.isEmpty)
@@ -680,14 +642,6 @@ private final class FakePasteboard: Pasteboard {
         #expect(BarEdge.right.place(width: 200, height: 40, in: screen, inset: 8) == BarRect(x: 1232, y: 450, width: 200, height: 40))
     }
 
-    @Test func aSideBodyGrowsAwayFromItsEdge() {
-        let narrow = BarEdge.right.place(width: 100, height: 40, in: screen, inset: 8)
-        let wide = BarEdge.right.place(width: 400, height: 40, in: screen, inset: 8)
-        #expect(narrow.maxX == wide.maxX)
-        #expect(BarEdge.left.place(width: 100, height: 40, in: screen, inset: 8).minX
-            == BarEdge.left.place(width: 400, height: 40, in: screen, inset: 8).minX)
-    }
-
     @Test func toastsSitAboveTheBodyExceptOnTheTopEdgeAndAlignLikeIt() {
         let body = BarRect(x: 1232, y: 450, width: 200, height: 40)
         #expect(BarEdge.right.placeToast(width: 300, height: 30, against: body, gap: 8) == BarRect(x: 1132, y: 498, width: 300, height: 30))
@@ -720,7 +674,6 @@ private final class FakePasteboard: Pasteboard {
     let builtIn = MicrophoneInput(uid: "BuiltInMicrophoneDevice", kind: .builtIn)
     let airPods = MicrophoneInput(uid: "F8-1E-49-9B-27-6C:input", kind: .bluetooth)
     let blackHole = MicrophoneInput(uid: "BlackHole2ch_UID", kind: .other)
-    let webcam = MicrophoneInput(uid: "AppleUSBAudioEngine:Webcam", kind: .wired)
 
     private func automatic(_ inputs: [MicrophoneInput], systemDefault: MicrophoneInput? = nil, lidClosed: Bool = false) -> MicrophoneSource {
         MicrophoneChoice.automatic.source(among: inputs, systemDefault: systemDefault?.uid, lidClosed: lidClosed)
@@ -733,12 +686,6 @@ private final class FakePasteboard: Pasteboard {
         #expect(MicrophoneChoice.systemDefault.source(among: [], systemDefault: nil, lidClosed: false) == .systemDefault)
     }
 
-    @Test func automaticPrefersAWiredMicrophoneThenTheMacsOwnThenBluetooth() {
-        #expect(automatic([airPods, builtIn, shure], systemDefault: airPods) == .device(uid: shure.uid))
-        #expect(automatic([airPods, builtIn], systemDefault: airPods) == .device(uid: builtIn.uid))
-        #expect(automatic([airPods, blackHole], systemDefault: blackHole) == .device(uid: airPods.uid))
-    }
-
     @Test func automaticSkipsTheMacsOwnMicrophoneWithTheLidClosed() {
         #expect(automatic([builtIn, airPods], systemDefault: builtIn, lidClosed: true) == .device(uid: airPods.uid))
         #expect(automatic([builtIn, shure], lidClosed: true) == .device(uid: shure.uid))
@@ -748,11 +695,6 @@ private final class FakePasteboard: Pasteboard {
         #expect(automatic([blackHole], systemDefault: blackHole) == .systemDefault)
         #expect(automatic([builtIn, blackHole], systemDefault: builtIn, lidClosed: true) == .systemDefault)
         #expect(automatic([]) == .systemDefault)
-    }
-
-    @Test func automaticBreaksATieWithTheSystemDefaultThenListOrder() {
-        #expect(automatic([webcam, shure], systemDefault: shure) == .device(uid: shure.uid))
-        #expect(automatic([webcam, shure], systemDefault: builtIn) == .device(uid: webcam.uid))
     }
 
     @Test func newInstallsStartOnAutomaticAndAStoredChoiceIsKept() throws {

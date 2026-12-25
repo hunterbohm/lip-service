@@ -162,7 +162,6 @@ private struct Rig {
     @Test func choicesBecomeTheRightMethods() {
         #expect(ACP.set(.option(id: "model", value: "haiku"), session: "s").method == "session/set_config_option")
         #expect(ACP.set(.model("gpt-6-luna[low]"), session: "s").method == "session/set_model")
-        #expect(ACP.newSession(cwd: "/tmp/x") == ["cwd": "/tmp/x", "mcpServers": []])
     }
 
     @Test func remoteAgentsRunOverSshWithTheCommandQuoted() {

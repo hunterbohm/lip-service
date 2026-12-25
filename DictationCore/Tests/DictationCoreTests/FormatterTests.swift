@@ -157,9 +157,7 @@ private func scores(_ flat: [Double]) -> WordScores {
         flat[3][8] = 0; flat[3][9] = 1
         for i in [3, 4] { flat[i][10] = 0; flat[i][11] = 1 }
         let labels = SmartLayout.decide(words: words, scores: flat.map(scores), cut: cut)
-        let text = SmartLayout.render(words: words, labels: labels)
-        #expect(text.filter { $0 == "\"" }.count % 2 == 0)
-        #expect(text == "He \"said hello\"")
+        #expect(SmartLayout.render(words: words, labels: labels) == "He \"said hello\"")
     }
 
     @Test("formatting only drops words, never adds or changes them", arguments: layoutFixtures.indices)

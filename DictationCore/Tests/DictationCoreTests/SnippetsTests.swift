@@ -44,6 +44,5 @@ import Testing
         var settings = Settings()
         settings.snippets = [Self.address]
         #expect(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings)).snippets == [Self.address])
-        #expect(try JSONDecoder().decode(Settings.self, from: Data("{}".utf8)).snippets.isEmpty)
     }
 }

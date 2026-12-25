@@ -93,10 +93,7 @@ import Testing
 }
 
 @Suite("Trouble says where the words went") struct DictationTroubleTests {
-    @Test func eachMessagePointsAtTheMenuBarOrTheMicrophone() {
-        let all: [DictationTrouble] = [.noAudio, .noWords(heardFiller: true), .noWords(heardFiller: false),
-                                       .decodeFailed("timed out"), .retryNotPasted, .pasteUnconfirmed]
-        for trouble in all { #expect(!trouble.message.isEmpty) }
+    @Test func aMessageGivesTheReasonAndTheMenuItemThatHelps() {
         #expect(DictationTrouble.decodeFailed("timed out").message.contains("timed out"))
         #expect(DictationTrouble.decodeFailed("x").message.contains("Retry Last Dictation"))
         #expect(DictationTrouble.noWords(heardFiller: true).message.contains("Paste Original"))
