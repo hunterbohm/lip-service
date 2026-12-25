@@ -90,6 +90,8 @@ private func entry(daysAgo: Int, hour: Int = 10, words: Int, seconds: Double? = 
     private static let quoting = #"{"date":"2026-10-25T12:00:00Z","id":"willow:12","text":"it says \"id\":\"willow:1\" there","words":5}"#
     private static let spaced = #"{ "words": 1, "text": "by hand", "id": "a/b \"c\"", "date": "2026-10-25T13:00:00Z" }"#
 
+    private static let escaped = #"{"date":"2026-10-25T14:00:00Z","id":"a\/b","text":"other slashes","words":2}"#
+
     private func file(_ lines: String...) -> Data { Data(lines.map { $0 + "\n" }.joined().utf8) }
 
     @Test func deletingCutsTheEntrysOwnLineAndLeavesEveryOtherByte() {
@@ -98,6 +100,7 @@ private func entry(daysAgo: Int, hour: Int = 10, words: Int, seconds: Double? = 
         #expect(HistoryEntry.removing("willow:12", from: all) == file(Self.damaged, Self.one, "", Self.laterVersion, Self.spaced))
         #expect(HistoryEntry.removing(#"a/b "c""#, from: all) == file(Self.damaged, Self.one, "", Self.laterVersion, Self.quoting))
         #expect(HistoryEntry.removing("willow", from: all) == all)
+        #expect(HistoryEntry.removing("a/b", from: file(Self.one, "", Self.escaped, Self.damaged)) == file(Self.one, "", Self.damaged))
         #expect(HistoryEntry.removing("willow:1", from: Data()).isEmpty)
     }
 
@@ -111,10 +114,13 @@ private func entry(daysAgo: Int, hour: Int = 10, words: Int, seconds: Double? = 
         let new = HistoryEntry(id: "willow:2", date: now, text: "two", audioSeconds: 1.5, app: nil)
         let known = HistoryEntry(id: "willow:1", date: now, text: "one again", audioSeconds: nil, app: nil)
         let old = file(Self.laterVersion, Self.one) + Data(Self.damaged.utf8)
-        let added = HistoryEntry.adding([known, new, new], to: old)
-        #expect(added == old + Data("\n".utf8) + new.line)
-        #expect(HistoryEntry.adding([known, new], to: added) == added)
-        #expect(HistoryEntry.adding([new], to: Data()) == new.line)
+        let result = HistoryEntry.adding([known, new, new], to: old)
+        #expect(result.file == old + Data("\n".utf8) + new.line)
+        #expect(result.added == [new])
+        #expect(HistoryEntry.adding([known, new], to: result.file).file == result.file)
+        #expect(HistoryEntry.adding([new], to: Data()).file == new.line)
+        let unreadable = HistoryEntry(id: "later", date: now, text: "imported again", audioSeconds: nil, app: nil)
+        #expect(HistoryEntry.adding([unreadable], to: old).added.isEmpty)
     }
 
     @Test func anEntrysLineReadsBackAsTheEntry() throws {

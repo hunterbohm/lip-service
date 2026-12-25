@@ -42,13 +42,19 @@ import os
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// How many of `incoming` were new. Nil when they could not be saved, which leaves history as it was.
+    /// How many of `incoming` were new. Nil when they could not be saved, which leaves history as it was. One that the file
+    /// already has, on a line this version can't read, is not new, and does not show here as if it were saved.
     func merge(_ incoming: [HistoryEntry]) -> Int? {
-        let merged = HistoryEntry.merging(incoming, into: entries)
-        guard merged.added > 0 else { return 0 }
-        guard edit({ HistoryEntry.adding(incoming, to: $0) }) else { return nil }
-        entries = merged.entries
-        return merged.added
+        let known = Set(entries.map(\.id)), new = incoming.filter { !known.contains($0.id) }
+        guard !new.isEmpty else { return 0 }
+        var saved: [HistoryEntry] = []
+        guard edit({ file in
+            let result = HistoryEntry.adding(new, to: file)
+            saved = result.added
+            return result.added.isEmpty ? file : result.file
+        }) else { return nil }
+        entries = HistoryEntry.merging(saved, into: entries).entries
+        return saved.count
     }
 
     /// Changes the file as it is now, never writing it again from `entries`, which lack what this version could not read.
@@ -61,12 +67,15 @@ import os
             guard changed != file else { return true }
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try changed.write(to: url, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-            return true
         } catch {
             log.error("could not change history: \(error.localizedDescription, privacy: .public)")
             return false
         }
+        // The change is on disk by now, so a failure here does not undo it.
+        do { try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) } catch {
+            log.error("could not make history private: \(error.localizedDescription, privacy: .public)")
+        }
+        return true
     }
 
     private func openForAppending() throws -> FileHandle {

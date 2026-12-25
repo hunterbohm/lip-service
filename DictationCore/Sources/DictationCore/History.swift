@@ -119,15 +119,16 @@ extension HistoryEntry {
     /// This entry as a line of the file.
     public var line: Data { ((try? Self.encoder.encode(self)) ?? Data()) + Data("\n".utf8) }
 
-    /// `file` with a line at its end for each of `entries` that it has no line for yet.
-    public static func adding(_ entries: [HistoryEntry], to file: Data) -> Data {
+    /// `file` with a line at its end for each of `entries` that it has no line for yet, and those entries.
+    public static func adding(_ entries: [HistoryEntry], to file: Data) -> (file: Data, added: [HistoryEntry]) {
         let newline = UInt8(ascii: "\n"), decoder = JSONDecoder()
         var known = Set(file.split(separator: newline).compactMap { try? decoder.decode(LineID.self, from: $0).id })
         var file = file
         // A write that was cut short leaves a last line with no end, which would take the next entry down with it.
         if let last = file.last, last != newline { file.append(newline) }
-        for entry in entries where known.insert(entry.id).inserted { file.append(entry.line) }
-        return file
+        let added = entries.filter { known.insert($0.id).inserted }
+        for entry in added { file.append(entry.line) }
+        return (file, added)
     }
 
     /// `file` without any line of entry `id`. The id can also be in what someone dictated, or name this entry inside
@@ -135,18 +136,28 @@ extension HistoryEntry {
     public static func removing(_ id: String, from file: Data) -> Data {
         guard let written = try? encoder.encode(id) else { return file }
         let newline = UInt8(ascii: "\n"), decoder = JSONDecoder()
-        var file = file, next = file.startIndex
-        while let hit = file.range(of: written, in: next..<file.endIndex) {
-            let start = file[..<hit.lowerBound].lastIndex(of: newline).map { $0 + 1 } ?? file.startIndex
-            let end = file[hit.upperBound...].firstIndex(of: newline).map { $0 + 1 } ?? file.endIndex
-            if (try? decoder.decode(LineID.self, from: file[start..<end]))?.id == id {
-                file.removeSubrange(start..<end)
+        func isItsOwn(_ line: Data) -> Bool { (try? decoder.decode(LineID.self, from: line))?.id == id }
+        var left = file, next = left.startIndex
+        while let hit = left.range(of: written, in: next..<left.endIndex) {
+            let start = left[..<hit.lowerBound].lastIndex(of: newline).map { $0 + 1 } ?? left.startIndex
+            let end = left[hit.upperBound...].firstIndex(of: newline).map { $0 + 1 } ?? left.endIndex
+            if isItsOwn(left[start..<end]) {
+                left.removeSubrange(start..<end)
                 next = start
             } else {
                 next = end
             }
         }
-        return file
+        guard left.count == file.count else { return left }
+        // No line has the id as this version writes it. JSON can spell it another way, as in "a\/b", so ask every line.
+        left = Data()
+        var rest = file[...]
+        while !rest.isEmpty {
+            let end = rest.firstIndex(of: newline).map { $0 + 1 } ?? rest.endIndex
+            if !isItsOwn(rest[..<end]) { left.append(rest[..<end]) }
+            rest = rest[end...]
+        }
+        return left
     }
 }
 
