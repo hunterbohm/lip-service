@@ -406,7 +406,8 @@ private struct Worker {
         let finished = Instant.now
         var dictation = Dictation(text: text, raw: result.text, boosted: boosted, waited: started - recording.releasedAt,
                          decode: decoded - started, rescore: rescored - decoded, finish: finished - rescored, screenTerms: screenTerms,
-                         tokens: (result.tokenTimings ?? []).map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) })
+                         tokens: (result.tokenTimings ?? []).map { TimedToken(text: $0.token, start: $0.startTime, end: $0.endTime) },
+                         properNouns: finisher.properNouns)
         dictation.pronounWindows = pronouns.replayed
         dictation.lastPronounWindowEnd = pronouns.lastWindowEnd
         return dictation
