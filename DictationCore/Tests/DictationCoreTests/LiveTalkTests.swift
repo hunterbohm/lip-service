@@ -559,12 +559,22 @@ import Testing
         // One-line commands and Markdown links stay cards.
         #expect(TalkIsland.notice(.text("echo \"$HOME\" > output_file")) == nil)
         #expect(TalkIsland.notice(.text("git push -u origin main")) == nil)
-        for command in ["npm install", "git status", "python script.py", "./build.sh", "run scripts/test.sh now", "t3-run status"] {
+        for command in ["npm install", "git status", "python script.py", "./build.sh", "run scripts/test.sh now", "t3-run status",
+                        "deploy.sh", "scripts/test.sh quick", "bash deploy.sh", "tsx tools/build.ts", "Run scripts/test.sh now", "Tested:\n  zsh tools/check.sh"] {
             #expect(TalkIsland.notice(.text(command)) == nil, "\(command)")
         }
         // Prose that only mentions a tool is still a notice.
         #expect(TalkIsland.notice(.text("Pushed the fix to GitHub")) == "Pushed the fix to GitHub")
         #expect(TalkIsland.notice(.text("See [the doc](https://example.com/a)")) == nil)
+        for line in ["Updated deploy.sh", "Upgraded Node.js to 22", "Fixed the crash in App.swift and pushed it", "The nightly run of backup.py finished",
+                     "Done.\nRestarted server.js"] {
+            #expect(TalkIsland.notice(.text(line)) == line, "\(line)")
+        }
+        // A web address can be copied from a card and not from a notice, so its line stays a card.
+        for line in ["The doc: https://example.com/launch-plan", "Tracking: http://example.com/track/1Z999, due Friday", "HTTPS://EXAMPLE.COM is up",
+                     "Booked.\nhttps://example.com/trip"] {
+            #expect(TalkIsland.notice(.text(line)) == nil, "\(line)")
+        }
     }
 
     @Test func stepsShowInTurnEachLongEnoughToRead() {
