@@ -51,4 +51,9 @@ let cleanupFixtures: [(input: String, expected: String)] = [
     ("n8n is down again. npm install failed! iPhone sales are up", "n8n is down again. npm install failed! iPhone sales are up."),
     ("N8n's editor is slow. npm-based tools broke. npms is not a word", "n8n's editor is slow. npm-based tools broke. Npms is not a word."),
     ("we moved from c++, and from asp.net, to .net core", "We moved from C++, and from asp.net, to .NET core."),
+    ("meet at 3 p.m. on Friday. bring snacks, drinks, etc. and a chair", "Meet at 3 p.m. on Friday. Bring snacks, drinks, etc. and a chair."),
+    ("the output, i.e. the log, is short", "The output, i.e. the log, is short."),
+    ("i.e. the log. e.g., this one. i did it, and so did i. then we left", "i.e. the log. e.g., this one. I did it, and so did I. Then we left."),
+    ("We left at 3 p.m. Then it rained in the U.S. all day", "We left at 3 p.m. Then it rained in the U.S. all day."),
+    ("go with plan b. or plan c", "Go with plan b. Or plan c."),
 ]

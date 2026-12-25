@@ -182,6 +182,14 @@ private func scores(_ flat: [Double]) -> WordScores {
         } == "Restart it Hermes hung Home Assistant died then wait.")
     }
 
+    @Test("an abbreviation and the word after its period keep their case, unless a break starts a new line")
+    func abbreviationsKeepTheirCase() {
+        #expect(rendered("Meet at 3 p.m. on Friday. bring it.") == "Meet at 3 p.m. on Friday. Bring it.")
+        #expect(rendered("We left at 3 p.m. Then it rained.") == "We left at 3 p.m. Then it rained.")
+        #expect(rendered("It broke. e.g. the log.") == "It broke. e.g. the log.")
+        #expect(rendered("Meet at 3 p.m. on Friday.") { $0[4].brk = 2 } == "Meet at 3 p.m.\n\nOn Friday.")
+    }
+
     @Test("the formatter hands the dictionary words to the rules")
     func formatKeepsDictionaryWords() {
         let none = FormatterConfig.Cut(brk: 1, item: 1, quote: 1, drop: 1, minWordsForBreaks: 0)
