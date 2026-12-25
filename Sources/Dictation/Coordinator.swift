@@ -157,7 +157,10 @@ import os
         }
         preferences.onChange = { [unowned self] old, new in apply(old, new) }
         microphone.onFailure = { [unowned self] error in
-            if let talk = live.talk { return talk.end(.failed(error.localizedDescription)) }
+            if let talk = live.talk {
+                talk.end(.failed(error.localizedDescription))
+                return engine.discard()
+            }
             stopPreviews()
             engine.discard()
             keyTap.abort()

@@ -39,13 +39,16 @@ public struct Dictation: Equatable, Sendable {
     public var lastPronounWindowEnd = 0.0
     /// The decoder's pieces of `raw`, with their times. Empty when the model gave none.
     public var tokens: [TimedToken]
+    /// The names `text` spells as the dictionary does, so smart formatting leaves their capitals alone.
+    public var properNouns: [String]
 
     public init(text: String, raw: String, boosted: String?, waited: Double, decode: Double, rescore: Double,
-                finish: Double, screenTerms: Int = 0, tokens: [TimedToken] = []) {
+                finish: Double, screenTerms: Int = 0, tokens: [TimedToken] = [], properNouns: [String] = []) {
         (self.text, self.raw, self.boosted) = (text, raw, boosted)
         (self.waited, self.decode, self.rescore, self.finish) = (waited, decode, rescore, finish)
         self.screenTerms = screenTerms
         self.tokens = tokens
+        self.properNouns = properNouns
     }
 }
 
