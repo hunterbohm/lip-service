@@ -101,13 +101,16 @@ public struct Cleanup: Sendable {
         }
     }
 
-    private static let filler = Pattern("(?i),?\\s*\\b(um+|uh+|erm|er|ah|hmm+|mm+)\\b\\s*,?")
+    /// Not "the ER", "5 MM" or "10 mm", and not half of "Uh-huh" or "Mm-hmm".
+    private static let filler = Pattern(
+        "(?i),?\\s*\\b(?<!\\w-)(?!(?-i:ER|MM)\\b)(?!(?<=\\d )mm\\b)(um+|uh+|erm|er|ah|hmm+|mm+)\\b(?!-\\w)\\s*,?")
     private static let youKnow = Pattern("(?i)(,\\s*|^\\s*)(you know|i mean)(,\\s*|\\s*$)")
     private static let loneI = Pattern("\\bi\\b")
-    private static let spaceBeforePunctuation = Pattern("\\s+([,.;:!?])")
+    /// A period that starts a word, as in ".env" or ".5", keeps the space before it.
+    private static let spaceBeforePunctuation = Pattern("\\s+([,;:!?]|\\.(?!\\w))")
     private static let repeatedPunctuation = Pattern("([,;:])\\1+")
     private static let whitespace = Pattern("\\s+")
-    private static let leadingPunctuation = Pattern("^[,;:.\\s]+")
+    private static let leadingPunctuation = Pattern("^(?:\\.{2,}|[,;:\\s]|\\.(?!\\w))+")
     private static let sentenceStart = Pattern("(^|[.!?]\\s+)([a-z])")
     private static let sentenceBreak = Pattern("[.!?]\\s+")
     private static let questionStart = Pattern(
