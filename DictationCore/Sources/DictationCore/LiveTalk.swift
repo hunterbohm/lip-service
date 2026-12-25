@@ -441,6 +441,8 @@ public enum TalkWords {
     /// Words that may come before a goodbye, such as "okay, thanks, bye".
     static let fillers: Set<String> = ["ok", "okay", "alright", "all", "right", "thanks", "thank", "you", "great", "cool", "well", "so", "then",
                                       "for", "now", "perfect", "good", "awesome"]
+    /// "That's all right" says that something is fine, not that you are done.
+    static let praise = Set(["right", "good", "great", "cool", "perfect", "awesome"].flatMap { ["thats all " + $0, "that is all " + $0] })
     /// What the speech model can make of breathing or a click.
     public static let noise: Set<String> = ["", "uh", "um", "hmm", "mm", "mhm", "ah", "oh", "huh"]
 
@@ -462,23 +464,27 @@ public enum TalkWords {
         let names = Set(agentNames.flatMap { normalize($0).split(separator: " ").map(String.init) })
         words.removeAll { names.contains($0) }
         guard !words.isEmpty, words.count <= 7 else { return false }
-        let line = words.joined(separator: " ")
-        for phrase in goodbyes {
-            guard line == phrase || line.hasSuffix(" " + phrase) || line.hasPrefix(phrase + " ") || line.contains(" " + phrase + " ") else { continue }
-            let rest = line.replacingOccurrences(of: phrase, with: " ").split(separator: " ").map(String.init)
-            if rest.allSatisfy(fillers.contains) { return true }
-        }
-        return false
+        let line = words.joined(separator: " "), small = fillers.union(praise)
+        return isOnly(small.union(goodbyes), line) && !isOnly(small, line)
     }
 
-    /// A spoken answer to the agent's question about a tool: true to allow, false to refuse, nil for anything else.
+    /// Whether `line` is nothing but `phrases`, one after another: "yes go ahead" is "yes" and "go ahead".
+    private static func isOnly(_ phrases: Set<String>, _ line: String) -> Bool {
+        phrases.contains { line == $0 || (line.hasPrefix($0 + " ") && isOnly(phrases, String(line.dropFirst($0.count + 1)))) }
+    }
+
+    /// A spoken answer to the agent's question about a tool: true to allow, false to refuse, nil for anything else. A yes
+    /// lets the agent act, so every word has to be part of one: "yes, but change the title" is nil, and so is a question.
     public static func answer(_ text: String) -> Bool? {
+        guard !text.contains(where: { "?？؟".contains($0) }) else { return nil }
         let line = normalize(text)
         let yes: Set<String> = ["yes", "yeah", "yep", "yup", "sure", "allow", "allow it", "go ahead", "do it", "ok", "okay", "yes please",
                                 "please do", "go for it", "approve", "approved"]
-        let no: Set<String> = ["no", "nope", "deny", "dont", "do not", "stop", "cancel", "no thanks", "dont do it", "refuse", "nah"]
-        if yes.contains(line) { return true }
-        if no.contains(line) { return false }
+        let no: Set<String> = ["no", "nope", "deny", "dont", "do not", "stop", "cancel", "no thanks", "dont do it", "dont do that",
+                               "do not do it", "do not do that", "refuse", "nah"]
+        if isOnly(yes, line) { return true }
+        // "Don't stop" is two no phrases that say the opposite.
+        if isOnly(no, line), line.firstMatch(of: /\b(dont|do not) (stop|cancel|deny|refuse)\b/) == nil { return false }
         return nil
     }
 }

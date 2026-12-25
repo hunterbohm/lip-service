@@ -409,14 +409,14 @@ import Testing
 @Suite("Live talk words") struct TalkWordsTests {
     @Test func goodbyesEndTheTalk() {
         for line in ["Goodbye.", "Bye!", "Okay, bye.", "Thanks, that's all.", "End call", "Hang up.", "Bye, Hermes.", "Alright, goodbye then.",
-                     "That's all for now."] {
+                     "That's all for now.", "That's all, thanks. Bye!", "Okay, that's all, goodbye.", "I'm done, bye.", "That's all right, bye."] {
             #expect(TalkWords.isGoodbye(line, agentNames: ["Hermes"]), "\(line)")
         }
     }
 
     @Test func aSentenceWithAGoodbyeInItDoesNot() {
         for line in ["How do I say goodbye to my landlord?", "That's all I wanted to know about the build, what's next?", "Thank you.",
-                     "Hang up the picture in the hall", ""] {
+                     "Hang up the picture in the hall", "", "That's all right.", "That's all good, thanks.", "Okay, that is all great."] {
             #expect(!TalkWords.isGoodbye(line, agentNames: ["Hermes"]), "\(line)")
         }
     }
@@ -430,6 +430,37 @@ import Testing
         #expect(TalkWords.answer("No.") == false)
         #expect(TalkWords.answer("Don't.") == false)
         #expect(TalkWords.answer("What does it do?") == nil)
+    }
+
+    @Test func aFewYesesOrNoesInARowAreAnAnswer() {
+        for line in ["Yes, go ahead.", "Yeah, do it.", "Okay, sure, go for it.", "Yes, please do.", "Yes, please, do it.", "Yes. Yes. Allow it."] {
+            #expect(TalkWords.answer(line) == true, "\(line)")
+        }
+        for line in ["No, don't do that.", "No, don't.", "No, no, stop.", "Nope. Cancel.", "Do not do that."] {
+            #expect(TalkWords.answer(line) == false, "\(line)")
+        }
+    }
+
+    /// A yes lets the agent act, so anything with another word in it is asked again.
+    @Test func aLineThatIsNotAllYesIsNeverAYes() {
+        for line in ["Yes, but change the title.", "Yes, if it's quick.", "Go ahead and delete the rest.", "Yes, go ahead with the other one.",
+                     "Okay, wait.", "Sure, later.", "Do it tomorrow.", "Allow it once I say so.", "Please.", "Okay, please", "Not okay.", "Not sure.",
+                     "I said yes to the other one.", "Yes and", "Yesterday.", "Okayed", "Disapprove.", "Dis-allow.",
+                     // The agent's own question, heard back from the speakers.
+                     "Say yes or no.", "Yes or no?",
+                     // A question is no answer, even in the words of one.
+                     "Yes?", "Do it?", "Okay, go ahead?", "Yes, go ahead？", "Don't do that?", "No?",
+                     // Two noes that say the opposite.
+                     "Don't stop.", "No, don't cancel.", "Do not refuse.", "", "...", "?"] {
+            #expect(TalkWords.answer(line) == nil, "\(line)")
+        }
+        // A no anywhere, before or after the yes, is never a yes.
+        for yes in ["Yes", "Yeah", "Sure", "Okay", "Go ahead", "Do it", "Allow it", "Yes, please", "Yes, go ahead"] {
+            for no in ["no", "nope", "nah", "don't", "don’t", "do not", "don't do that", "stop", "cancel", "never mind", "not that", "not yet"] {
+                #expect(TalkWords.answer("\(yes), \(no).") != true, "\(yes), \(no)")
+                #expect(TalkWords.answer("\(no), \(yes).") != true, "\(no), \(yes)")
+            }
+        }
     }
 }
 
