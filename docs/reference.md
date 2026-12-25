@@ -346,7 +346,7 @@ The vocabulary lives in `~/Library/Application Support/Dictation/vocabulary.txt`
 	Figma
 	Siobhan: shivon, chevonne
 
-- Each term is one line, spelled the way the text should show it. Terms go to the boosting model, and the cleanup rules also fix their capitals. A term keeps its spelling at the start of a sentence, so n8n stays n8n there. A term that is also an everyday English word, such as Notion or Linear, keeps the capitals it was heard with, so "a vague notion" stays lowercase, and is spelled as the term only where boosting or a misheard spelling put it in.
+- Each term is one line, spelled the way the text should show it. Terms go to the boosting model, and the cleanup rules also fix their capitals. A term that is also an everyday English word, such as Notion or Linear, keeps the capitals it was heard with, so "a vague notion" stays lowercase, and is spelled as the term only where boosting or a misheard spelling put it in.
 - Misheard spellings follow the term after a colon, separated by commas. After boosting, each one is replaced with the term as a whole word, ignoring case. Add one when a name still comes out wrong with boosting on.
 - `@min-similarity` sets how close a heard word must sound to a term before boosting swaps the term in. The range is 0.5 to 1.0, and the default is 0.7. Lower values replace more words, including words that only sound a little alike.
 - Lines that start with `#` are comments. Blank lines are ignored.
