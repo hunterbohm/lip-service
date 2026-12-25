@@ -1,5 +1,5 @@
 # Runs on every pull request and on main. The Mac jobs use GitHub's Intel runners: its arm64 Macs are often full, and a
-# job that finds none is cancelled after 15 minutes. The app itself is still built for arm64.
+# job that finds none is cancelled after 15 minutes. The core package has no arm64-only code.
 name: CI
 on:
   push:
@@ -11,22 +11,21 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 jobs:
-  scripts:
-    name: Scripts and usage worker
+  worker:
+    name: Usage worker tests
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Usage worker tests
-        run: cd usage-worker && node --test
-      - name: Scripts parse
-        run: |
-          git ls-files '*.sh' | xargs -n 1 bash -n
-          git ls-files '*.py' | xargs python3 -m py_compile
+      - run: cd usage-worker && npm test
   core:
     name: Core tests
     runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Scripts parse, each in the shell it names
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -n 1 sh -c '$(sed -n "1s/^#!//p" "$1") -n "$1"' _
+          git ls-files -z '*.py' | xargs -0 python3 -m py_compile
       - run: scripts/test.sh
