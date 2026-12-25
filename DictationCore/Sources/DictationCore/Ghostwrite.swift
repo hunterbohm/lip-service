@@ -208,10 +208,19 @@ public enum VoiceExamples {
 
     public static func pick(from history: [HistoryEntry], for bundleID: String?, profiles: AppProfiles) -> [String] {
         let group = profiles.group(for: bundleID)
-        return history.reversed()
-            .filter { $0.kind == nil && $0.words >= shortest && profiles.group(for: $0.app?.bundleID) == group }
-            .prefix(count)
-            .map { $0.text.count > longest ? String($0.text.prefix(longest)) + "…" : $0.text }
+        // Finding an app's group walks the whole app list, and history can hold tens of thousands of entries, so each app
+        // is looked up once and the walk stops at `count`.
+        var groups: [String?: ProfileGroup] = [:]
+        var picked: [String] = []
+        for entry in history.reversed() where entry.kind == nil && entry.words >= shortest {
+            let app = entry.app?.bundleID
+            let appGroup = groups[app] ?? profiles.group(for: app)
+            groups[app] = appGroup
+            guard appGroup == group else { continue }
+            picked.append(entry.text.count > longest ? String(entry.text.prefix(longest)) + "…" : entry.text)
+            if picked.count == count { break }
+        }
+        return picked
     }
 }
 

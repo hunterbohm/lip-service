@@ -130,6 +130,73 @@ import Testing
         #expect(steps.next(at: Instant(seconds: 9)).line == nil)
     }
 
+    @Test func progressWordsStayWhenAnEarlierCallSaysTheSameAgain() {
+        var steps = StepQueue()
+        steps.offer("Running a few commands", app: .terminal, call: "a")
+        steps.offer("Running a few commands", app: .terminal, call: "b")
+        steps.offer("Checking Gmail", app: .gmail, call: "c")
+        // While its step waits, and once it is on the island.
+        steps.offer("Running a few commands", app: .terminal, call: "b")
+        #expect(steps.next(at: Instant(seconds: 0)).line == "Running a few commands")
+        #expect(steps.next(at: Instant(seconds: 1)).line == "Chipping away")
+        steps.offer("Running a few commands", app: .terminal, call: "b")
+        #expect(steps.shown == "Chipping away")
+        // New words of its own still show, even the ones a later call gave.
+        steps.offer("Checking Gmail", app: .gmail, call: "b")
+        #expect(steps.step == TalkStep(line: "Checking Gmail", app: .gmail, call: "b", id: 2))
+    }
+
+    @Test func anUpdateToAStepThatIsGoneIsNotANewStep() {
+        // Five calls while the agent speaks: only the newest three wait, and "a" and "b" are skipped.
+        var steps = StepQueue()
+        for call in ["a", "b", "c", "d", "e"] { steps.offer("Step \(call)", call: call) }
+        steps.offer("Working on it", call: "b")
+        var lines: [String?] = []
+        for index in 0..<4 { lines.append(steps.next(at: Instant(seconds: Double(index))).line) }
+        #expect(lines == ["Step c", "Step d", "Step e", nil])
+        // The same once a step has left the trail.
+        for (index, call) in ["f", "g", "h"].enumerated() {
+            steps.offer("Step \(call)", call: call)
+            _ = steps.next(at: Instant(seconds: Double(index) + 10))
+        }
+        #expect(!steps.has(call: "c"))
+        steps.offer("Step c, again", call: "c")
+        #expect(steps.next(at: Instant(seconds: 20)).line == nil)
+        #expect(steps.shown == "Step h")
+    }
+
+    @Test func aCallUnderTheAgentsLineBringsTheAppItTurnsOutToUse() {
+        var steps = StepQueue()
+        steps.offerAgent("Finding a free hour")
+        // `a` is the call whose app the line shows; `b` only goes under it.
+        for call in ["a", "b"] { _ = steps.claim(call: call, app: .terminal) }
+        // Waiting, then on the island, then in the trail.
+        _ = steps.claim(call: "a", app: .browser)
+        _ = steps.next(at: Instant(seconds: 0))
+        #expect(steps.step == TalkStep(line: "Finding a free hour", app: .browser, call: "a", id: 1))
+        _ = steps.claim(call: "a", app: .calendar)
+        #expect(steps.step == TalkStep(line: "Finding a free hour", app: .calendar, call: "a", id: 1))
+        // An update that names no app, and one to another call under the line, leave it alone.
+        _ = steps.claim(call: "a", app: nil)
+        _ = steps.claim(call: "b", app: .slack)
+        #expect(steps.step?.app == .calendar)
+        steps.offerAgent("Texting Zach")
+        _ = steps.next(at: Instant(seconds: 2))
+        _ = steps.claim(call: "a", app: .gmail)
+        #expect(steps.trail.map(\.app) == [.gmail] && steps.step?.app == nil)
+    }
+
+    @Test func aCallFromBeforeTheAgentsLineKeepsItsOwnStep() {
+        var steps = StepQueue()
+        steps.offer("Checking Gmail", app: .gmail, call: "a")
+        steps.offerAgent("Turning on your lights")
+        let early = steps.claim(call: "a", app: .gmail), new = steps.claim(call: "b", app: .terminal)
+        #expect(!early && new)
+        _ = steps.next(at: Instant(seconds: 0))
+        _ = steps.next(at: Instant(seconds: 1))
+        #expect(steps.step == TalkStep(line: "Turning on your lights", app: .terminal, call: "b", id: 2))
+    }
+
     @Test func theTrailKeepsOnlyTheLastFew() {
         var steps = StepQueue()
         for index in 0..<7 {
