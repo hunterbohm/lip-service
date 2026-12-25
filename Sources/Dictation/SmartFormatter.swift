@@ -154,7 +154,7 @@ actor SmartFormatter {
         let started = Instant.now
         let gaps = WordPauses.before(text: dictation.text, raw: dictation.raw, tokens: dictation.tokens)
         do {
-            let text = try formatter.format(dictation.text, app: app, gaps: gaps, predict: predict)
+            let text = try formatter.format(dictation.text, app: app, gaps: gaps, keeping: dictation.properNouns, predict: predict)
             return (text, Instant.now - started)
         } catch {
             Self.log.error("smart formatting failed: \(error.localizedDescription, privacy: .public)")

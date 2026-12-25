@@ -125,4 +125,11 @@ import Testing
         #expect(finisher.finish(raw: "I have a vague notion about hermes", boosted: nil) == "I have a vague notion about Hermes.")
         #expect(finisher.finish(raw: "Put it in note on", boosted: "Put it in Notion") == "Put it in Notion.")
     }
+
+    @Test func aTermWithASmallFirstLetterKeepsItAtASentenceStartUnlessItIsAnEverydayWord() {
+        let finisher = TextFinisher(vocabulary: Vocabulary(terms: [.init(text: "n8n"), .init(text: "iPhone"), .init(text: "go")]),
+                                    everydayWords: ["go"])
+        #expect(finisher.finish(raw: "N8n is down. iphone sales are up. go on", boosted: nil)
+            == "n8n is down. iPhone sales are up. Go on.")
+    }
 }
