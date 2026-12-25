@@ -41,4 +41,11 @@ let cleanupFixtures: [(input: String, expected: String)] = [
     ("the meeting is at 3 pm on june 4th", "The meeting is at 3 pm on June 4th."),
     ("Hermes, Claude, and Codex are all running.", "Hermes, Claude, and Codex are all running."),
     ("I mean it when I say this.", "I mean it when I say this."),
+    ("She is in the ER, um, until noon.", "She is in the ER until noon."),
+    ("Set the gap to 10 mm and the margin to 5 MM", "Set the gap to 10 mm and the margin to 5 MM."),
+    ("Uh-huh, that works. Mm-hmm.", "Uh-huh, that works. Mm-hmm."),
+    ("um, uh-oh, er, it broke", "Uh-oh it broke."),
+    ("put it in the .env file , then add .env to the .gitignore", "Put it in the .env file, then add .env to the .gitignore."),
+    (".env goes in the root", ".env goes in the root."),
+    ("a ratio of .5 is fine", "A ratio of .5 is fine."),
 ]
