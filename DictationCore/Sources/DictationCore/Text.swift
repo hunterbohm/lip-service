@@ -93,25 +93,29 @@ public struct Cleanup: Sendable {
         + "March April June July August September October November December").split(separator: " ").map(String.init)
 
     private let properNouns: [(Pattern, String)]
+    private let sentenceStart: Pattern
 
     public init(properNouns: [String]) {
-        self.properNouns = properNouns.map { noun in
-            (Pattern("(?i)\\b" + NSRegularExpression.escapedPattern(for: noun) + "\\b"),
-             NSRegularExpression.escapedTemplate(for: noun))
+        let escaped = properNouns.map(NSRegularExpression.escapedPattern(for:))
+        // Not \b, which finds no word edge beside the symbols of C++ or .NET.
+        self.properNouns = zip(escaped, properNouns).map { pattern, noun in
+            (Pattern("(?i)(?<!\\w)" + pattern + "(?!\\w)"), NSRegularExpression.escapedTemplate(for: noun))
         }
+        // An abbreviation, group 1, and the word after it keep their case, since its period may not end a sentence.
+        // A name spelled with a small first letter, such as n8n, stays as it is at the start of a sentence.
+        sentenceStart = Pattern("(" + WritingStyle.abbreviation + "\\s+)|(^|[.!?]\\s+)(?!" + WritingStyle.abbreviation
+            + "|(?:" + escaped.joined(separator: "|") + ")(?!\\w))([a-z])")
     }
 
     /// Not "the ER", "5 MM" or "10 mm", and not half of "Uh-huh" or "Mm-hmm".
     private static let filler = Pattern(
         "(?i),?\\s*\\b(?<!\\w-)(?!(?-i:ER|MM)\\b)(?!(?<=\\d )mm\\b)(um+|uh+|erm|er|ah|hmm+|mm+)\\b(?!-\\w)\\s*,?")
     private static let youKnow = Pattern("(?i)(,\\s*|^\\s*)(you know|i mean)(,\\s*|\\s*$)")
-    private static let loneI = Pattern("\\bi\\b")
     /// A period that starts a word, as in ".env" or ".5", keeps the space before it.
     private static let spaceBeforePunctuation = Pattern("\\s+([,;:!?]|\\.(?!\\w))")
     private static let repeatedPunctuation = Pattern("([,;:])\\1+")
     private static let whitespace = Pattern("\\s+")
     private static let leadingPunctuation = Pattern("^(?:\\.{2,}|[,;:\\s]|\\.(?!\\w))+")
-    private static let sentenceStart = Pattern("(^|[.!?]\\s+)([a-z])")
     private static let sentenceBreak = Pattern("[.!?]\\s+")
     private static let questionStart = Pattern(
         "(?i)^(do|does|did|can|could|would|will|is|are|was|were|should|what|why|how|when|where|who|which|have|has)\\b")
@@ -124,13 +128,13 @@ public struct Cleanup: Sendable {
             let closesWithComma = !match(3).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             return opensWithComma && closesWithComma ? ", " : " "
         }
+        t = WritingStyle.loneI.replace(t, template: "I")
         for (pattern, noun) in properNouns { t = pattern.replace(t, template: noun) }
-        t = Self.loneI.replace(t, template: "I")
         t = Self.spaceBeforePunctuation.replace(t, template: "$1")
         t = Self.repeatedPunctuation.replace(t, template: "$1")
         t = Self.whitespace.replace(t, template: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         t = Self.leadingPunctuation.replace(t, template: "")
-        t = Self.sentenceStart.replace(t) { match in match(1) + match(2).uppercased() }
+        t = sentenceStart.replace(t) { match in match(1) + match(2) + match(3).uppercased() }
         guard let end = t.last, !".!?".contains(end) else { return t }
         let lastSentence = Self.sentenceBreak.split(t).last ?? t
         while let end = t.last, ",;:".contains(end) { t.removeLast() }
@@ -205,6 +209,8 @@ public enum PunctuationRestore {
 public struct TextFinisher: Sendable {
     private let aliases: AliasRules
     private let cleanup: Cleanup
+    /// The names whose spelling `finish` keeps: the terms that are not everyday words, and the calendar names.
+    public let properNouns: [String]
 
     /// Nil when vocabulary is off, which drops aliases and term casing. Calendar casing and cleanup still run.
     /// `everydayWords` are the terms, lowercased, that are also ordinary English words, such as Notion or Linear.
@@ -213,7 +219,8 @@ public struct TextFinisher: Sendable {
     public init(vocabulary: Vocabulary?, everydayWords: Set<String> = []) {
         let terms = vocabulary?.terms ?? []
         aliases = AliasRules(terms: terms)
-        cleanup = Cleanup(properNouns: terms.map(\.text).filter { !everydayWords.contains($0.lowercased()) } + Cleanup.calendarNames)
+        properNouns = terms.map(\.text).filter { !everydayWords.contains($0.lowercased()) } + Cleanup.calendarNames
+        cleanup = Cleanup(properNouns: properNouns)
     }
 
     public func finish(raw: String, boosted: String?) -> String {
