@@ -101,7 +101,10 @@ struct WillowFolder: Sendable {
         }
     }
 
-    static func message(added: Int, settings: Bool) -> String {
+    static func message(added: Int?, settings: Bool) -> String {
+        guard let added else {
+            return "Couldn't change your history file, so no dictations were imported." + (settings ? " Applied your Willow settings." : "")
+        }
         let dictations = added == 1 ? "1 dictation" : "\(added.formatted()) dictations"
         return switch (added, settings) {
         case (0, true): "No new dictations to import. Applied your Willow settings."

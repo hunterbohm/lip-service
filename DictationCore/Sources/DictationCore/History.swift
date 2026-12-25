@@ -103,6 +103,53 @@ extension HistoryEntry {
     }
 }
 
+/// History's file has one JSON line per entry. Changes to it add or cut whole lines and leave every other byte alone, so a
+/// line this version can't read, damaged or written by a later version, is kept.
+extension HistoryEntry {
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }()
+
+    /// All that is read of a line to tell whose it is, so a line from a later version counts too.
+    private struct LineID: Decodable { var id: String }
+
+    /// This entry as a line of the file.
+    public var line: Data { ((try? Self.encoder.encode(self)) ?? Data()) + Data("\n".utf8) }
+
+    /// `file` with a line at its end for each of `entries` that it has no line for yet.
+    public static func adding(_ entries: [HistoryEntry], to file: Data) -> Data {
+        let newline = UInt8(ascii: "\n"), decoder = JSONDecoder()
+        var known = Set(file.split(separator: newline).compactMap { try? decoder.decode(LineID.self, from: $0).id })
+        var file = file
+        // A write that was cut short leaves a last line with no end, which would take the next entry down with it.
+        if let last = file.last, last != newline { file.append(newline) }
+        for entry in entries where known.insert(entry.id).inserted { file.append(entry.line) }
+        return file
+    }
+
+    /// `file` without any line of entry `id`. The id can also be in what someone dictated, or name this entry inside
+    /// another one's line, so a line that holds it is cut only when the id is its own.
+    public static func removing(_ id: String, from file: Data) -> Data {
+        guard let written = try? encoder.encode(id) else { return file }
+        let newline = UInt8(ascii: "\n"), decoder = JSONDecoder()
+        var file = file, next = file.startIndex
+        while let hit = file.range(of: written, in: next..<file.endIndex) {
+            let start = file[..<hit.lowerBound].lastIndex(of: newline).map { $0 + 1 } ?? file.startIndex
+            let end = file[hit.upperBound...].firstIndex(of: newline).map { $0 + 1 } ?? file.endIndex
+            if (try? decoder.decode(LineID.self, from: file[start..<end]))?.id == id {
+                file.removeSubrange(start..<end)
+                next = start
+            } else {
+                next = end
+            }
+        }
+        return file
+    }
+}
+
 extension HistoryEntry {
     /// A list caption for when it was said: "Today at 4:12 PM", "Yesterday at 9:05 AM", the weekday within the
     /// past week, else "Oct 12 at 8:15 AM", with the year once it is not this year.
