@@ -304,6 +304,68 @@ patch(f"{decoder}/ChunkProcessor.swift", [
 
                 if availableWorkers.isEmpty {
 """, 1),
+("""    private func adaptiveSpeechRmsThreshold() throws""", """    func adaptiveSpeechRmsThreshold() throws""", 1),
+("""    private func repairSeamGaps(
+""", """    func repairSeamGaps(
+""", 1),
+("""        vocabulary: [Int: String],
+        language: Language?
+    ) async throws -> [TokenWindow] {
+        let frameSamples""", """        vocabulary: [Int: String],
+        language: Language?,
+        onlyDecoded: Bool = false
+    ) async throws -> [TokenWindow] {
+        let frameSamples""", 1),
+("""                    padSamples: padSamples
+                )
+                var placements""", """                    padSamples: padSamples
+                )
+                // Ahead, a window that reaches past the audio so far would be cut at another place than at the end.
+                if onlyDecoded, candidates.contains(where: { $0.start + min($0.length, windowSamples) >= totalSamples }) { continue }
+                var placements""", 1),
+("""                            vocabulary: vocabulary,
+                            language: language
+                        )
+                        return (probeIndex""", """                            vocabulary: vocabulary,
+                            language: language,
+                            ahead: workers[0],
+                            onlyDecoded: onlyDecoded
+                        )
+                        return (probeIndex""", 1),
+("""        vocabulary: [Int: String],
+        language: Language?
+    ) async throws -> [TokenWindow] {
+        for placement in probe.placements {
+            var decoderState = TdtDecoderState.make(decoderLayers: decoderLayers)
+            decoderState.reset()
+            let (windowTokens, windowTimestamps, windowConfidences, windowDurations) =
+                try await transcribeChunk(
+""", """        vocabulary: [Int: String],
+        language: Language?,
+        ahead: AsrManager,
+        onlyDecoded: Bool
+    ) async throws -> [TokenWindow] {
+        for placement in probe.placements {
+            let range = placement.start..<(placement.start + placement.audio.count)
+            var ready: Decoded?
+            if !placement.isLastChunk, language == nil { ready = await ahead.decodedGap(range, audio: placement.audio) }
+            if ready == nil, onlyDecoded { throw GapNotDecoded(range: range) }
+            var decoderState = TdtDecoderState.make(decoderLayers: decoderLayers)
+            decoderState.reset()
+            let (windowTokens, windowTimestamps, windowConfidences, windowDurations) =
+                if let ready { ready } else { try await transcribeChunk(
+""", 1),
+("""                    decoderState: &decoderState,
+                    maxModelSamples: maxModelSamples,
+                    language: language
+                )
+
+            guard windowTokens""", """                    decoderState: &decoderState,
+                    maxModelSamples: maxModelSamples,
+                    language: language
+                ) }
+
+            guard windowTokens""", 1),
 ])
 
 download = f"{package}/Sources/FluidAudio/Shared/Download"

@@ -362,14 +362,20 @@ private struct Worker {
         let count = audio.count
         guard count > 0 else { return }
         if (try? await asr.decodeAhead(available: count) { audio.samples($0) }) == true { return }
-        guard let booster else { return }
+        if await computeBoostingWindow(of: audio, count: count) { return }
+        _ = try? await asr.decodeGapAhead()
+    }
+
+    private mutating func computeBoostingWindow(of audio: any LiveAudio, count: Int) async -> Bool {
+        guard let booster else { return false }
         if let last = windows.last, count < last.range.upperBound { windows = [] }
-        guard CtcWindows.window(windows.count).upperBound <= count else { return }
+        guard CtcWindows.window(windows.count).upperBound <= count else { return false }
         if let last = windows.last, !audio.samples(last.range).elementsEqual(last.audio) { windows = [] }
         let range = CtcWindows.window(windows.count)
         let samples = audio.samples(range)
-        guard samples.count == range.count, let logProbs = try? await booster.logProbs(samples) else { return }
+        guard samples.count == range.count, let logProbs = try? await booster.logProbs(samples) else { return false }
         windows.append(CachedWindow(range: range, audio: samples, logProbs: logProbs))
+        return true
     }
 
     /// The boosting model runs alongside the decode, since it needs only the audio and the two models share no
