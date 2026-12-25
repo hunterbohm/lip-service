@@ -25,8 +25,9 @@
 # is unchanged. The seventh keeps the rescorer from comparing every term with every word letter by letter. SimilarityGate
 # rules out the words that cannot be close enough to a term, and the tokenizer looks a merge up instead of reading the
 # whole merge list for it. Neither changes the output. The eighth adds
-# AsrManager.decodeAhead, which decodes a finished window of a long recording while the key is still held, and has
-# ChunkProcessor use it at release for the same audio. Safe to rerun, and a change to this script or to a file it copies
+# AsrManager.decodeAhead, which decodes a finished window of a long recording while the key is still held, and
+# decodeGapAhead, which does the same for the pauses ChunkProcessor decodes a second time looking for dropped words.
+# ChunkProcessor uses both at release for the same audio. Safe to rerun, and a change to this script or to a file it copies
 # in re-vendors on the next run.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
