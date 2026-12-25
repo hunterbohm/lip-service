@@ -27,7 +27,14 @@ V2 = os.environ.get("PROMPT") == "v2"
 FILLER_RE = re.compile(r"(?i),?\s*\b(?<!\w-)(?!(?-i:ER|MM)\b)(?!(?<=\d )mm\b)(um+|uh+|erm|er|ah|hmm+|mm+)\b(?!-\w)\s*,?")
 YOU_KNOW_RE = re.compile(r"(?i)(,\s*|^\s*)(you know|i mean)(,\s*|\s*$)")
 PROPER = VOCAB + "Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April June July August September October November December".split()
-PROPER_RE = [(re.compile(r"(?i)\b%s\b" % re.escape(v)), v) for v in PROPER]
+PROPER += ["n8n", "npm", "iPhone", "i-Ready", "C++", ".NET"]  # so the parity fixtures cover a small first letter and a symbol at an edge
+PROPER_RE = [(re.compile(r"(?i)(?<!\w)%s(?!\w)" % re.escape(v)), v) for v in PROPER]
+# The same abbreviations as WritingStyle in Profiles.swift.
+ABBREVIATION = r"(?i:(?<![\w.])(?:[a-z]\.){2,}|\b(?:etc|inc|ltd|co|corp|jr|sr|vs)\.)"
+# An abbreviation, group 1, and the word after it keep their case, since its period may not end a sentence. A name
+# spelled with a small first letter, such as n8n, stays as it is at the start of a sentence.
+SENTENCE_START_RE = re.compile(r"(%s\s+)|(^|[.!?]\s+)(?!%s|(?:%s)(?!\w))([a-z])"
+                               % (ABBREVIATION, ABBREVIATION, "|".join(map(re.escape, PROPER))))
 QUESTION_START = re.compile(r"(?i)^(do|does|did|can|could|would|will|is|are|was|were|should|what|why|how|when|where|who|which|have|has)\b")
 
 
@@ -35,14 +42,14 @@ def deterministic(text):
     t = " " + text.strip() + " "
     t = FILLER_RE.sub(" ", t)
     t = YOU_KNOW_RE.sub(lambda m: ", " if m.group(1).strip() and m.group(3).strip() else " ", t)
+    t = re.sub(r"\bi\b(?!\.\w)", "I", t)
     for rx, v in PROPER_RE:
         t = rx.sub(v, t)
-    t = re.sub(r"\bi\b", "I", t)
     t = re.sub(r"\s+([,;:!?]|\.(?!\w))", r"\1", t)  # a period that starts a word, as in ".env", keeps its space
     t = re.sub(r"([,;:])\1+", r"\1", t)
     t = re.sub(r"\s+", " ", t).strip()
     t = re.sub(r"^(?:\.{2,}|[,;:\s]|\.(?!\w))+", "", t)
-    t = re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
+    t = SENTENCE_START_RE.sub(lambda m: m.group(1) or m.group(2) + m.group(3).upper(), t)
     if t and t[-1] not in ".!?":
         last = re.split(r"[.!?]\s+", t)[-1]
         t = t.rstrip(",;:") + ("?" if QUESTION_START.match(last) else ".")
