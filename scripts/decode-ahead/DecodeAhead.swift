@@ -18,6 +18,8 @@ extension AsrManager {
     ///   - samples: The samples of a range, or fewer if the recording ended or another began.
     public func decodeAhead(available: Int, samples: @Sendable (Range<Int>) -> [Float]) async throws -> Bool {
         guard melChunkContext, !hasEncoderLadder, !ChunkProcessor.supportsSuppressedPrefix(modelVersion) else { return false }
+        // Shorter than what was decoded, so another recording has begun.
+        if let last = decodedAhead.last, available < last.range.upperBound { decodedAhead = [] }
         let layout = ChunkProcessor(audioSamples: []).chunkLayout(melChunkContext: true, modelVersion: modelVersion)
         func range(_ index: Int) -> Range<Int> {
             let start = index * layout.strideSamples
