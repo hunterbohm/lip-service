@@ -25,15 +25,16 @@ import os
                 try handle.seek(toOffset: end - 1)
                 if try handle.read(upToCount: 1) != Data("\n".utf8) { try handle.write(contentsOf: Data("\n".utf8)) }
             }
-            try handle.write(contentsOf: Self.line(entry))
+            try handle.write(contentsOf: entry.line)
         } catch {
             log.error("could not append to history: \(error.localizedDescription, privacy: .public)")
         }
     }
 
+    /// An entry the file could not give up stays in the list, so nothing looks deleted that is still on disk.
     func delete(_ id: HistoryEntry.ID) {
+        guard edit({ HistoryEntry.removing(id, from: $0) }) else { return }
         entries.removeAll { $0.id == id }
-        rewrite()
     }
 
     func deleteAll() {
@@ -41,22 +42,40 @@ import os
         try? FileManager.default.removeItem(at: url)
     }
 
-    func merge(_ incoming: [HistoryEntry]) -> Int {
-        let merged = HistoryEntry.merging(incoming, into: entries)
-        guard merged.added > 0 else { return 0 }
-        entries = merged.entries
-        rewrite()
-        return merged.added
+    /// How many of `incoming` were new. Nil when they could not be saved, which leaves history as it was. One that the file
+    /// already has, on a line this version can't read, is not new, and does not show here as if it were saved.
+    func merge(_ incoming: [HistoryEntry]) -> Int? {
+        let known = Set(entries.map(\.id)), new = incoming.filter { !known.contains($0.id) }
+        guard !new.isEmpty else { return 0 }
+        var saved: [HistoryEntry] = []
+        guard edit({ file in
+            let result = HistoryEntry.adding(new, to: file)
+            saved = result.added
+            return result.added.isEmpty ? file : result.file
+        }) else { return nil }
+        entries = HistoryEntry.merging(saved, into: entries).entries
+        return saved.count
     }
 
-    private func rewrite() {
+    /// Changes the file as it is now, never writing it again from `entries`, which lack what this version could not read.
+    /// The result takes the file's place in one step, so a crash leaves the old file or the new one. False when the file
+    /// is there but can't be read, or can't be written, and then it is left alone.
+    private func edit(_ change: (Data) -> Data) -> Bool {
         do {
+            let file = try Self.read(url)
+            let changed = change(file)
+            guard changed != file else { return true }
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(entries.flatMap(Self.line)).write(to: url, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            try changed.write(to: url, options: .atomic)
         } catch {
-            log.error("could not write history: \(error.localizedDescription, privacy: .public)")
+            log.error("could not change history: \(error.localizedDescription, privacy: .public)")
+            return false
         }
+        // The change is on disk by now, so a failure here does not undo it.
+        do { try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) } catch {
+            log.error("could not make history private: \(error.localizedDescription, privacy: .public)")
+        }
+        return true
     }
 
     private func openForAppending() throws -> FileHandle {
@@ -67,19 +86,19 @@ import os
         return try FileHandle(forUpdating: url)
     }
 
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
-
-    private static func line(_ entry: HistoryEntry) -> Data {
-        ((try? encoder.encode(entry)) ?? Data()) + Data("\n".utf8)
+    /// Empty when there is no file yet. Throws for a file that is there but can't be read, so nothing is written over it.
+    private static func read(_ url: URL) throws -> Data {
+        do { return try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return Data() }
     }
 
     private static func load(_ url: URL, log: Logger) -> [HistoryEntry] {
-        guard let data = try? Data(contentsOf: url) else { return [] }
+        let data: Data
+        do {
+            data = try read(url)
+        } catch {
+            log.error("could not read history: \(error.localizedDescription, privacy: .public)")
+            return []
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let lines = data.split(separator: UInt8(ascii: "\n"))

@@ -103,6 +103,64 @@ extension HistoryEntry {
     }
 }
 
+/// History's file has one JSON line per entry. Changes to it add or cut whole lines and leave every other byte alone, so a
+/// line this version can't read, damaged or written by a later version, is kept.
+extension HistoryEntry {
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }()
+
+    /// All that is read of a line to tell whose it is, so a line from a later version counts too.
+    private struct LineID: Decodable { var id: String }
+
+    /// This entry as a line of the file.
+    public var line: Data { ((try? Self.encoder.encode(self)) ?? Data()) + Data("\n".utf8) }
+
+    /// `file` with a line at its end for each of `entries` that it has no line for yet, and those entries.
+    public static func adding(_ entries: [HistoryEntry], to file: Data) -> (file: Data, added: [HistoryEntry]) {
+        let newline = UInt8(ascii: "\n"), decoder = JSONDecoder()
+        var known = Set(file.split(separator: newline).compactMap { try? decoder.decode(LineID.self, from: $0).id })
+        var file = file
+        // A write that was cut short leaves a last line with no end, which would take the next entry down with it.
+        if let last = file.last, last != newline { file.append(newline) }
+        let added = entries.filter { known.insert($0.id).inserted }
+        for entry in added { file.append(entry.line) }
+        return (file, added)
+    }
+
+    /// `file` without any line of entry `id`. The id can also be in what someone dictated, or name this entry inside
+    /// another one's line, so a line that holds it is cut only when the id is its own.
+    public static func removing(_ id: String, from file: Data) -> Data {
+        guard let written = try? encoder.encode(id) else { return file }
+        let newline = UInt8(ascii: "\n"), decoder = JSONDecoder()
+        func isItsOwn(_ line: Data) -> Bool { (try? decoder.decode(LineID.self, from: line))?.id == id }
+        var left = file, next = left.startIndex
+        while let hit = left.range(of: written, in: next..<left.endIndex) {
+            let start = left[..<hit.lowerBound].lastIndex(of: newline).map { $0 + 1 } ?? left.startIndex
+            let end = left[hit.upperBound...].firstIndex(of: newline).map { $0 + 1 } ?? left.endIndex
+            if isItsOwn(left[start..<end]) {
+                left.removeSubrange(start..<end)
+                next = start
+            } else {
+                next = end
+            }
+        }
+        guard left.count == file.count else { return left }
+        // No line has the id as this version writes it. JSON can spell it another way, as in "a\/b", so ask every line.
+        left = Data()
+        var rest = file[...]
+        while !rest.isEmpty {
+            let end = rest.firstIndex(of: newline).map { $0 + 1 } ?? rest.endIndex
+            if !isItsOwn(rest[..<end]) { left.append(rest[..<end]) }
+            rest = rest[end...]
+        }
+        return left
+    }
+}
+
 extension HistoryEntry {
     /// A list caption for when it was said: "Today at 4:12 PM", "Yesterday at 9:05 AM", the weekday within the
     /// past week, else "Oct 12 at 8:15 AM", with the year once it is not this year.

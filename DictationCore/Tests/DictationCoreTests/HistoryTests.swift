@@ -83,6 +83,58 @@ private func entry(daysAgo: Int, hour: Int = 10, words: Int, seconds: Double? = 
     }
 }
 
+@Suite("History file") struct HistoryFileTests {
+    private static let one = #"{"date":"2026-10-25T10:00:00Z","id":"willow:1","text":"one","words":1}"#
+    private static let laterVersion = #"{"id":"later","said":["a new layout"],"reply":{"id":"willow:1"}}"#
+    private static let damaged = #"{"date":"2026-10-25T11:00:00Z","id":"willow:1","te"#
+    private static let quoting = #"{"date":"2026-10-25T12:00:00Z","id":"willow:12","text":"it says \"id\":\"willow:1\" there","words":5}"#
+    private static let spaced = #"{ "words": 1, "text": "by hand", "id": "a/b \"c\"", "date": "2026-10-25T13:00:00Z" }"#
+
+    private static let escaped = #"{"date":"2026-10-25T14:00:00Z","id":"a\/b","text":"other slashes","words":2}"#
+
+    private func file(_ lines: String...) -> Data { Data(lines.map { $0 + "\n" }.joined().utf8) }
+
+    @Test func deletingCutsTheEntrysOwnLineAndLeavesEveryOtherByte() {
+        let all = file(Self.damaged, Self.one, "", Self.laterVersion, Self.quoting, Self.spaced)
+        #expect(HistoryEntry.removing("willow:1", from: all) == file(Self.damaged, "", Self.laterVersion, Self.quoting, Self.spaced))
+        #expect(HistoryEntry.removing("willow:12", from: all) == file(Self.damaged, Self.one, "", Self.laterVersion, Self.spaced))
+        #expect(HistoryEntry.removing(#"a/b "c""#, from: all) == file(Self.damaged, Self.one, "", Self.laterVersion, Self.quoting))
+        #expect(HistoryEntry.removing("willow", from: all) == all)
+        #expect(HistoryEntry.removing("a/b", from: file(Self.one, "", Self.escaped, Self.damaged)) == file(Self.one, "", Self.damaged))
+        #expect(HistoryEntry.removing("willow:1", from: Data()).isEmpty)
+    }
+
+    @Test func deletingTakesEveryCopyOfAnEntryAndALastLineWithNoEnd() {
+        let twice = file(Self.one, Self.one, Self.quoting) + Data(Self.one.utf8)
+        #expect(HistoryEntry.removing("willow:1", from: twice) == file(Self.quoting))
+        #expect(HistoryEntry.removing("willow:12", from: file(Self.one) + Data(Self.quoting.utf8)) == file(Self.one))
+    }
+
+    @Test func importingAddsLinesAtTheEndAndKeepsWhatIsThere() {
+        let new = HistoryEntry(id: "willow:2", date: now, text: "two", audioSeconds: 1.5, app: nil)
+        let known = HistoryEntry(id: "willow:1", date: now, text: "one again", audioSeconds: nil, app: nil)
+        let old = file(Self.laterVersion, Self.one) + Data(Self.damaged.utf8)
+        let result = HistoryEntry.adding([known, new, new], to: old)
+        #expect(result.file == old + Data("\n".utf8) + new.line)
+        #expect(result.added == [new])
+        #expect(HistoryEntry.adding([known, new], to: result.file).file == result.file)
+        #expect(HistoryEntry.adding([new], to: Data()).file == new.line)
+        let unreadable = HistoryEntry(id: "later", date: now, text: "imported again", audioSeconds: nil, app: nil)
+        #expect(HistoryEntry.adding([unreadable], to: old).added.isEmpty)
+    }
+
+    @Test func anEntrysLineReadsBackAsTheEntry() throws {
+        let original = HistoryEntry(id: "own", date: Date(timeIntervalSince1970: 1_793_000_000), text: "first line\nsecond \"line\"",
+                                    audioSeconds: 2.5, app: HistoryApp(name: "Slack", bundleID: "com.tinyspeck.slackmacgap"),
+                                    kind: .handOff(agent: "Hermes", destination: "iMessage"))
+        #expect(original.line.filter { $0 == UInt8(ascii: "\n") }.count == 1)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        #expect(try decoder.decode(HistoryEntry.self, from: original.line) == original)
+        #expect(HistoryEntry.removing("own", from: original.line).isEmpty)
+    }
+}
+
 @Suite("Window captions") struct WindowCaptionTests {
     var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
