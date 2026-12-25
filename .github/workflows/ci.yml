@@ -29,3 +29,14 @@ jobs:
           git ls-files -z '*.sh' | xargs -0 -n 1 sh -c '$(sed -n "1s/^#!//p" "$1") -n "$1"' _
           git ls-files -z '*.py' | xargs -0 python3 -m py_compile
       - run: scripts/test.sh
+  app:
+    name: App builds
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: scripts/fetch-deps.sh
+      - name: The vendored model download uses the guard
+        run: scripts/test-download-guard.sh
+      - name: Build the app for arm64
+        run: swift build --arch arm64 --scratch-path .build/app

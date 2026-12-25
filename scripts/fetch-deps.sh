@@ -1,5 +1,5 @@
 #!/bin/bash
-# Vendors FluidAudio at a pinned commit into Vendor/FluidAudio and applies six patches. The first deletes the
+# Vendors FluidAudio at a pinned commit into Vendor/FluidAudio and applies seven patches. The first deletes the
 # NemoTextProcessing binary target from the Swift 6.2+ manifest. The app never uses that text normalizer, and
 # SwiftPM downloads binary targets with URLSession, which traps (exit 133) when run from an SSH session. The
 # NemoTextProcessing trait stays off, so the text-to-speech frontends pass text through, and Package.swift turns on
@@ -22,14 +22,17 @@
 # .. component, or lands outside the model folder, before anything is written. The download also stops using a
 # token or a registry address from the environment, so a request goes to huggingface.co with no credentials.
 # v0.18.3 changed ModelHub only in what it purges and how it judges a cache, not where it writes, so the sixth patch
-# is unchanged. Safe to rerun, and a change to this script or the guard re-vendors on the next run.
+# is unchanged. The seventh keeps the rescorer from comparing every term with every word letter by letter. SimilarityGate
+# rules out the words that cannot be close enough to a term, and the tokenizer looks a merge up instead of reading the
+# whole merge list for it. Neither changes the output. Safe to rerun, and a change to this script, the guard or the gate
+# re-vendors on the next run.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tag=v0.18.3
 commit=c8b41f98eae668794dd0083bbe028fe7e6585051
 dest="$root/Vendor/FluidAudio"
-# The stamp holds a hash of this script and the guard, so changing a patch re-vendors, not only a new commit.
-digest="$(cat "$0" "$root/scripts/download-guard/DownloadGuard.swift" | shasum -a 256 | cut -c1-12)"
+# The stamp holds a hash of this script, the guard and the gate, so changing a patch re-vendors, not only a new commit.
+digest="$(cat "$0" "$root/scripts/download-guard/DownloadGuard.swift" "$root/scripts/similarity-gate/SimilarityGate.swift" | shasum -a 256 | cut -c1-12)"
 stamp="$dest/.vendored-$commit-$digest"
 [[ -f "$stamp" ]] && exit 0
 
@@ -45,9 +48,9 @@ if [[ "$actual" != "$commit" ]]; then
 fi
 rm -rf "$staging/FluidAudio/.git"
 
-python3 -I - "$staging/FluidAudio" "$root/scripts/download-guard/DownloadGuard.swift" <<'PATCH'
+python3 -I - "$staging/FluidAudio" "$root/scripts/download-guard/DownloadGuard.swift" "$root/scripts/similarity-gate/SimilarityGate.swift" <<'PATCH'
 import re, shutil, sys
-package, guard = sys.argv[1], sys.argv[2]
+package, guard, gate = sys.argv[1], sys.argv[2], sys.argv[3]
 path = f"{package}/Package@swift-6.2.swift"
 text = open(path).read()
 patterns = [
@@ -225,6 +228,51 @@ patch(f"{base}/VocabularyRescorer+TokenRescoring.swift", [
  """                        let similarity = Self.soundAwareSimilarity(normalizedWord, form.normalized)""", 1),
 ("""                                let concatSimilarity = Self.stringSimilarity(concatenated, form.normalized)""",
  """                                let concatSimilarity = Self.soundAwareSimilarity(concatenated, form.normalized)""", 2),
+])
+
+shutil.copyfile(gate, f"{base}/SimilarityGate.swift")
+patch(f"{base}/VocabularyRescorer+TokenRescoring.swift", [
+("""        let hasJoinedWords = wordComponentCounts.contains { $0 > 1 }
+""", """        let hasJoinedWords = wordComponentCounts.contains { $0 > 1 }
+        // A place the gate rules out would fail the similarity check below, since the later rules only raise the bar.
+        var gate = SimilarityGate(words: normalizedWords, soundKey: Self.soundKey)
+""", 1),
+("""                    guard spanLength <= wordTimings.count else { break }
+                    for startIdx in 0..<(wordTimings.count - spanLength + 1) {
+""", """                    guard spanLength <= wordTimings.count else { break }
+                    let starts = gate.starts(
+                        of: gateForms, length: spanLength, in: 0..<(wordTimings.count - spanLength + 1),
+                        floor: termMinSimilarity
+                    ) { start in
+                        Self.normalizeForSimilarity(
+                            wordTimings[start..<(start + spanLength)].map(\\.word).joined(separator: " "))
+                    }
+                    for startIdx in starts {
+""", 1),
+("""                // Multi-word phrase matching: look for consecutive TDT words that match the phrase
+""", """                // Multi-word phrase matching: look for consecutive TDT words that match the phrase
+                let gateForms = multiWordForms.map { gate.candidate($0.normalized) }
+""", 1),
+("""                // Single-word matching (includes compound word detection)
+                for (wordIdx, timing) in wordTimings.enumerated() {
+""", """                // Single-word matching (includes compound word detection)
+                let gateForms = singleWordForms.map { gate.candidate($0.normalized) }
+                for (wordIdx, timing) in wordTimings.enumerated()
+                where gate.reaches(gateForms, at: wordIdx, floor: termMinSimilarity) {
+""", 1),
+])
+patch(f"{base}/../WordSpotting/BpeTokenizer.swift", [
+("""    private let merges: [(String, String)]
+""", """    private struct Pair: Hashable { let first: String, second: String }
+    /// Each merge's place in the list. The first wins if one is listed twice.
+    private let ranks: [Pair: Int]
+""", 1),
+("""        self.merges = merges
+""", """        ranks = Dictionary(
+            merges.enumerated().map { (Pair(first: $1.0, second: $1.1), $0) }, uniquingKeysWith: { first, _ in first })
+""", 1),
+("""guard let mergeIndex = merges.firstIndex(where: { $0.0 == pair.0 && $0.1 == pair.1 }) else {""",
+ """guard let mergeIndex = ranks[Pair(first: pair.0, second: pair.1)] else {""", 1),
 ])
 
 download = f"{package}/Sources/FluidAudio/Shared/Download"
