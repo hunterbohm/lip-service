@@ -113,6 +113,15 @@ private func release(_ tag: String = "v1.0.40", zip: Bool = true) -> Release {
         #expect(gate.isIdle(now: start.addingTimeInterval(500 + IdleGate.quietSeconds)))
     }
 
+    @Test func aClickedRestartWaitsOnlyUntilTheLastWordsArePasted() {
+        let quiet = IdleGate.clickedQuietSeconds
+        var gate = IdleGate(now: start)
+        gate.observe(busy: true, now: start.addingTimeInterval(500))
+        #expect(!gate.isIdle(for: quiet, now: start.addingTimeInterval(500 + quiet - 0.1)))
+        #expect(gate.isIdle(for: quiet, now: start.addingTimeInterval(500 + quiet)))
+        #expect(!gate.isIdle(now: start.addingTimeInterval(500 + quiet)))
+    }
+
     @Test func aQuietObservationDoesNotRestartTheWait() {
         var gate = IdleGate(now: start)
         gate.observe(busy: false, now: start.addingTimeInterval(100))

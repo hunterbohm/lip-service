@@ -48,6 +48,9 @@ enum UpdateCheck {
     @ObservationIgnored private let checker: UpdateChecker
     @ObservationIgnored private let settings: @MainActor () -> Settings
     @ObservationIgnored private var gate = IdleGate()
+    /// Whether a restart would cut something short now, for a click. Unlike `gate` it leaves out the app's own window, since
+    /// that is where Update is clicked.
+    @ObservationIgnored var isInUse: @MainActor () -> Bool = { false }
     /// The version a background download failed for, so it is not tried again until the next launch.
     @ObservationIgnored private var failedBackground: Version?
     @ObservationIgnored private var systemEnding = false
@@ -92,16 +95,27 @@ enum UpdateCheck {
     func download(_ release: Release) { NSWorkspace.shared.open(release.page) }
 
     /// Downloads the release, checks that it is signed by this app's own team and notarized, replaces this app, and
-    /// opens the new one. The app quits when the install starts. An update held already installs without downloading.
+    /// opens the new one. The app quits when the install starts, which waits for a dictation, a talk or a draft to end. An
+    /// update held already installs without downloading.
     func install(_ release: Release) {
         guard phase != .installing, phase != .preparing, let running = Self.running else { return }
         phase = .installing
         Task {
             do {
-                try await UpdateInstall.install(release, running: running)
+                try await UpdateInstall.install(release, running: running, whenFree: waitWhileInUse)
             } catch {
                 phase = .failed(error.localizedDescription)
             }
+        }
+    }
+
+    /// Returns after a short stretch with nothing in use. The stretch is watched even when nothing is in use at the click,
+    /// since the last words may still be on their way into a field.
+    private func waitWhileInUse() async {
+        var quiet = IdleGate()
+        while !quiet.isIdle(for: IdleGate.clickedQuietSeconds) {
+            try? await Task.sleep(for: .milliseconds(200))
+            quiet.observe(busy: isInUse())
         }
     }
 
@@ -162,8 +176,10 @@ enum UpdateCheck {
         if systemEnding { UpdateInstall.exchangeAtShutdown(staged) } else { UpdateInstall.applyAtQuit(staged) }
     }
 
-    /// Automatic updates were turned off: the held update is deleted, and only the Update button installs one.
+    /// Automatic updates were turned off: the held update is deleted, and only the Update button installs one. One that a
+    /// click is waiting to install stays.
     func discardStaged() {
+        guard phase != .installing else { return }
         UpdateInstall.discard(removing: staged)
         staged = nil
         failedBackground = nil

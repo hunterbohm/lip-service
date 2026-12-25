@@ -52,12 +52,14 @@ enum UpdateInstall {
     /// Set once the install job owns the update, so the quit that follows does not hand over a second one.
     @MainActor private static var handedOver = false
 
-    /// Downloads the release, checks it, and starts the install job at once, then asks the app to quit and open again.
-    /// An update already downloaded and checked in the background installs without downloading again. Throws a message
-    /// for the person.
-    @MainActor static func install(_ release: Release, running: Version) async throws {
+    /// Downloads the release, checks it, and starts the install job once `whenFree` returns, then asks the app to quit and
+    /// open again. An update already downloaded and checked in the background installs without downloading again. Throws a
+    /// message for the person.
+    @MainActor static func install(_ release: Release, running: Version, whenFree: @MainActor () async -> Void) async throws {
         let staged: StagedUpdate
         if let held = held(for: release) { staged = held } else { staged = try await prepare(release, running: running) }
+        // Last, since the download takes long enough to begin a dictation.
+        await whenFree()
         try apply(staged, reopen: true)
         NSApp.terminate(nil)
     }

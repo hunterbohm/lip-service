@@ -49,8 +49,11 @@ public enum AutoUpdate {
 /// person is using it, and it says yes only after a stretch with no use at all, so a restart never lands in the middle
 /// of a dictation, a talk, a draft or a window the person has open.
 public struct IdleGate: Sendable {
-    /// How long nothing may have been in use.
+    /// How long nothing may have been in use before the app restarts by itself.
     public static let quietSeconds: TimeInterval = 180
+    /// The same for a restart the person clicked. Long enough for the words of a dictation that just ended to be pasted
+    /// and the clipboard put back, which takes a little over a second.
+    public static let clickedQuietSeconds: TimeInterval = 2
 
     private var lastBusy: Date
 
@@ -61,5 +64,7 @@ public struct IdleGate: Sendable {
         if busy { lastBusy = now }
     }
 
-    public func isIdle(now: Date = Date()) -> Bool { now.timeIntervalSince(lastBusy) >= Self.quietSeconds }
+    public func isIdle(for seconds: TimeInterval = IdleGate.quietSeconds, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(lastBusy) >= seconds
+    }
 }
