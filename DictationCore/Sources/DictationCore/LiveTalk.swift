@@ -476,12 +476,13 @@ public enum TalkWords {
     /// A spoken answer to the agent's question about a tool: true to allow, false to refuse, nil for anything else. A yes
     /// lets the agent act, so every word has to be part of one: "yes, but change the title" is nil, and so is a question.
     public static func answer(_ text: String) -> Bool? {
+        guard !text.contains(where: { "?？؟".contains($0) }) else { return nil }
         let line = normalize(text)
         let yes: Set<String> = ["yes", "yeah", "yep", "yup", "sure", "allow", "allow it", "go ahead", "do it", "ok", "okay", "yes please",
                                 "please do", "go for it", "approve", "approved"]
         let no: Set<String> = ["no", "nope", "deny", "dont", "do not", "stop", "cancel", "no thanks", "dont do it", "dont do that",
                                "do not do it", "do not do that", "refuse", "nah"]
-        if isOnly(yes, line) { return text.contains("?") ? nil : true }
+        if isOnly(yes, line) { return true }
         // "Don't stop" is two no phrases that say the opposite.
         if isOnly(no, line), line.firstMatch(of: /\b(dont|do not) (stop|cancel|deny|refuse)\b/) == nil { return false }
         return nil

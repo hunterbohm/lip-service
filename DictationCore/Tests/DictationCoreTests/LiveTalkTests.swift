@@ -448,8 +448,8 @@ import Testing
                      "I said yes to the other one.", "Yes and", "Yesterday.", "Okayed", "Disapprove.", "Dis-allow.",
                      // The agent's own question, heard back from the speakers.
                      "Say yes or no.", "Yes or no?",
-                     // A question isn't a yes, even in yes words.
-                     "Yes?", "Do it?", "Okay, go ahead?",
+                     // A question is no answer, even in the words of one.
+                     "Yes?", "Do it?", "Okay, go ahead?", "Yes, go ahead？", "Don't do that?", "No?",
                      // Two noes that say the opposite.
                      "Don't stop.", "No, don't cancel.", "Do not refuse.", "", "...", "?"] {
             #expect(TalkWords.answer(line) == nil, "\(line)")
