@@ -555,10 +555,17 @@ private enum Drafts {
         _ = card.handle(.listen)
         _ = card.handle(.cancelled)
         #expect(card.phase == .ready("Hi"))
+        // The key went up before the microphone turned out to have heard nothing.
+        _ = card.handle(.listen)
+        _ = card.handle(.released)
+        _ = card.handle(.cancelled)
+        #expect(card.phase == .ready("Hi"))
         #expect(card.handle(.key(.returnKey)) == [.type("Hi")])
-        var first = Drafts.listening
-        _ = first.handle(.cancelled)
-        #expect(!first.isOpen)
+        for ended in [Drafts.listening, Drafts.transcribing] {
+            var first = ended
+            _ = first.handle(.cancelled)
+            #expect(!first.isOpen)
+        }
     }
 
     @Test func aDraftStillStreamingKeepsComingInWhileAChangeIsSpoken() {

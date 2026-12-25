@@ -177,18 +177,7 @@ import Synchronization
         sink.adopt(deviceToken)
     }
 
-    /// Nil when not capturing or nothing arrived. Returns at once with what has arrived, for checks and live talk. A
-    /// dictation's key-up should use `finish`, which keeps the last words.
-    func stop(releasedAt: Instant) -> Recording? {
-        guard capturing else { return nil }
-        capturing = false
-        if let ready = sink.firstAudio { log.info("microphone ready \(ready - self.startedAt, format: .fixed(precision: 3)) s after key-down") }
-        let samples = sink.close().samples
-        device.stop()
-        return samples.isEmpty ? nil : Recording(samples: samples, releasedAt: releasedAt)
-    }
-
-    /// Like `stop`, but first waits, at most `tailLimit` seconds and without blocking main, for the audio the device
+    /// Ends the capture, but first waits, at most `tailLimit` seconds and without blocking main, for the audio the device
     /// recorded up to `releasedAt` to arrive, since the tap delivers it in chunks and the last words are in a chunk that
     /// lands after key-up. Audio recorded after release is trimmed off. A `start` during the wait completes this capture
     /// first, so its audio never mixes with the next one's. With `expectedID`, ends only that capture. Nil when not
