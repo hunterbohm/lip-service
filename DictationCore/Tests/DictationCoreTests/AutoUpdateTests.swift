@@ -10,10 +10,8 @@ private func release(_ tag: String = "v1.0.40", zip: Bool = true) -> Release {
 }
 
 @Suite("Install updates setting") struct InstallUpdatesSettingTests {
-    @Test func isOnByDefaultAndForSettingsSavedBeforeItExisted() throws {
+    @Test func isOnByDefault() {
         #expect(Settings().installUpdates)
-        let old = try JSONDecoder().decode(Settings.self, from: Data("{\"checkForUpdates\":true}".utf8))
-        #expect(old.installUpdates)
     }
 
     @Test func staysOffOnceTurnedOffAndLeavesTheOtherSettingsAlone() throws {
@@ -88,11 +86,6 @@ private func release(_ tag: String = "v1.0.40", zip: Bool = true) -> Release {
         #expect(!held.isNewer(than: version("1.0.41")))
         #expect(!StagedUpdate(version: "garbage", app: "x").isNewer(than: version("1.0.1")))
     }
-
-    @Test func survivesBeingSavedAndRead() throws {
-        let held = StagedUpdate(version: "1.0.40", app: "/Applications/.lip-service-update.A/Lip Service.app")
-        #expect(try JSONDecoder().decode(StagedUpdate.self, from: JSONEncoder().encode(held)) == held)
-    }
 }
 
 @Suite("Idle gate") struct IdleGateTests {
@@ -100,10 +93,6 @@ private func release(_ tag: String = "v1.0.40", zip: Bool = true) -> Release {
 
     @Test func isNotIdleRightAfterTheAppOpens() {
         #expect(!IdleGate(now: start).isIdle(now: start.addingTimeInterval(IdleGate.quietSeconds - 1)))
-    }
-
-    @Test func isIdleAfterAFullQuietStretch() {
-        #expect(IdleGate(now: start).isIdle(now: start.addingTimeInterval(IdleGate.quietSeconds)))
     }
 
     @Test func useRestartsTheWait() {

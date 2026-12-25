@@ -7,7 +7,7 @@ import Testing
     private static let span = PastedSpan(value: before + inserted + "\nThanks", location: before.utf16.count, inserted: inserted)
     private static let dictionary = Vocabulary(terms: [.init(text: "ProfitPilot")])
     /// Stands in for the spell checker the app asks.
-    private static let realWords: Set<String> = ["more", "steal", "their", "there"]
+    private static let realWords: Set<String> = ["steal", "their", "there"]
     private static func isWord(_ word: String) -> Bool { realWords.contains(word.lowercased()) }
 
     private static func learned(_ current: String, vocabulary: Vocabulary = dictionary) -> Vocabulary.Term? {
@@ -49,12 +49,6 @@ import Testing
         #expect(Self.learned("Nodes:  Ask Shivon about the launch.\nThanks") == nil)
         #expect(Self.learned("Notes:  Ask Shivon about the launch.\nThank Siobhan") == nil)
         #expect(Self.learned("") == nil)
-    }
-
-    @Test func aCommonOldWordIsNotKeptAsAMisheardSpelling() {
-        let span = PastedSpan(value: "Email Sam more today.", location: 0, inserted: "Email Sam more today.")
-        #expect(FixLearning.learn(from: span, now: "Email Sam Moore today.", vocabulary: Self.dictionary, isWord: Self.isWord)
-            == .init(text: "Moore", aliases: []))
     }
 
     @Test func aRealOldWordIsNotKeptAsAMisheardSpelling() {

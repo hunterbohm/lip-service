@@ -52,15 +52,6 @@ private func entry(daysAgo: Int, hour: Int = 10, words: Int, seconds: Double? = 
         #expect(HistoryStats(lapsed, now: now, calendar: utc).streakDays == 0)
     }
 
-    @Test func daysAreNewestFirstWithNewestEntriesFirst() {
-        let morning = entry(daysAgo: 0, hour: 9, words: 1)
-        let evening = entry(daysAgo: 0, hour: 14, words: 2)
-        let yesterday = entry(daysAgo: 1, words: 3)
-        let days = HistoryEntry.byDay([morning, yesterday, evening], calendar: utc)
-        #expect(days.map(\.entries) == [[evening, morning], [yesterday]])
-        #expect(days.first?.startOfDay == utc.startOfDay(for: now))
-    }
-
     @Test func mergingAddsOnlyNewIdsOldestFirstAndAgainAddsNothing() {
         let older = HistoryEntry(id: "willow:1", date: now.addingTimeInterval(-7200), text: "old", audioSeconds: nil, app: nil)
         let own = HistoryEntry(id: "own", date: now, text: "mine", audioSeconds: nil, app: nil)

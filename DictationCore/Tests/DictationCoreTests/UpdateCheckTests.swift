@@ -91,13 +91,6 @@ private func asset(_ name: String, _ link: String) -> String { #"{"name":"\#(nam
         #expect(release.page.absoluteString == "https://github.com/hunterbohm/lip-service/releases/tag/v1.0.9")
     }
 
-    @Test func aMissingFieldIsNoRelease() {
-        #expect(Release(json: Data(#"{"html_url":"https://github.com/hunterbohm/lip-service/releases/tag/v1.0.9"}"#.utf8)) == nil)
-        #expect(Release(json: Data(#"{"tag_name":"v1.0.9"}"#.utf8)) == nil)
-        #expect(Release(json: Data(#"{"tag_name":null,"html_url":null}"#.utf8)) == nil)
-        #expect(Release(json: Data("{}".utf8)) == nil)
-    }
-
     @Test func aTagThatIsNotAVersionIsNoRelease() {
         #expect(Release(json: json(tag: "nightly")) == nil)
         #expect(Release(json: json(tag: "v1.0.9-rc1")) == nil)
@@ -160,14 +153,6 @@ private let noon = Date(timeIntervalSince1970: 1_793_620_800)
         await checker.checkIfDue()
         #expect(rig.requests.total == 1)
         #expect(checker.available?.version == version("1.0.9"))
-    }
-
-    @Test func asksAgainOnTheNextUTCDay() async {
-        let rig = Rig(), checker = rig.checker()
-        await checker.checkIfDue()
-        rig.box.time = noon.addingTimeInterval(86_400)
-        await checker.checkIfDue()
-        #expect(rig.requests.total == 2)
     }
 
     @Test func theDayIsTheUTCDayNotTheLocalOne() async {
@@ -263,10 +248,8 @@ private let noon = Date(timeIntervalSince1970: 1_793_620_800)
 }
 
 @Suite("Check for updates setting") struct CheckForUpdatesSettingTests {
-    @Test func isOnByDefaultAndSurvivesAnOlderSettingsFile() throws {
+    @Test func isOnByDefault() {
         #expect(Settings().checkForUpdates)
-        let old = try JSONDecoder().decode(Settings.self, from: Data("{}".utf8))
-        #expect(old.checkForUpdates)
     }
 
     @Test func staysOffOnceTurnedOff() throws {

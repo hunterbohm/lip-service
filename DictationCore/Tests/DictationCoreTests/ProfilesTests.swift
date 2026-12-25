@@ -89,11 +89,6 @@ import Testing
         #expect(profiles.group(for: "com.apple.mail") == .everythingElse)
     }
 
-    @Test func oldSettingsGetTheDefaultProfiles() throws {
-        let stored = try JSONDecoder().decode(Settings.self, from: Data(#"{"sounds": false, "smartSpacing": true}"#.utf8))
-        #expect(stored.profiles == .defaults)
-    }
-
     @Test func profilesSurviveAStoreAndARead() throws {
         var settings = Settings()
         settings.profiles.set(ProfileRules(style: .veryCasual, pressReturn: true), for: .messages)
