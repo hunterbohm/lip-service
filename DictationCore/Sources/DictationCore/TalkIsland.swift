@@ -296,8 +296,8 @@ public enum TalkIsland {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let lines = text.split(whereSeparator: \.isNewline).map { Speech.collapse(String($0)) }
         guard !text.isEmpty, text.count <= noticeLongest, lines.count <= 3, !looksLikeCode(text, lines: lines.count) else { return nil }
-        // A link written in Markdown needs its address, which a card keeps.
-        guard text.firstMatch(of: /\[[^\]]+\]\([^)]+\)/) == nil else { return nil }
+        // A web address can be selected and copied on a card, not here, and a link written in Markdown needs its address.
+        guard text.firstMatch(of: /(?i)https?:\/\/|\[[^\]]+\]\([^)]+\)/) == nil else { return nil }
         // Only bold marks around words go; every other character is kept as the agent wrote it.
         return lines.map { $0.replacing(/\*\*([^*]+)\*\*/) { String($0.1) } }.joined(separator: "\n")
     }
@@ -314,11 +314,12 @@ public enum TalkIsland {
                                      "scp", "make", "cargo", "go", "docker", "kubectl", "echo", "rm", "mv", "cp", "mkdir",
                                      "touch", "chmod", "sudo", "open", "ruby", "gem", "bundle", "rails", "gh", "hermes",
                                      "t3-run", "kb", "launchctl", "defaults", "tail", "grep", "rg", "sed", "awk", "export"]
-        let scripts = /(^|\s)(~|\.{0,2})\/?[\w.\/-]*\.(py|sh|js|mjs|ts|rb|swift|pl)(\s|$)/
+        // A script counts only where a command has it, at the start or after what runs it: "Updated deploy.sh" is prose.
+        let scripts = /\s*(([Rr]un|(\S*\/env\s+)?(\S*\/)?(bash|sh|zsh|source|perl|tsx|ts-node|python3?|node|ruby|swift))\s+)?(~|\.{0,2})\/?[\w.\/-]*\.(py|sh|js|mjs|ts|rb|swift|pl)(\s|$)/
         for line in text.split(whereSeparator: \.isNewline) {
             let first = line.split(separator: " ").first.map(String.init) ?? ""
             if programs.contains(first) || first.hasPrefix("./") || first.hasPrefix("~/") { return true }
-            if line.firstMatch(of: scripts) != nil { return true }
+            if line.prefixMatch(of: scripts) != nil { return true }
         }
         return lines > 1 && text.contains(where: { "();".contains($0) })
     }
