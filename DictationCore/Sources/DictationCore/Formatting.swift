@@ -334,7 +334,12 @@ public enum SmartLayout {
             } else if heardAfterStop, plainWord, !label.capital {
                 core = core.prefix(1).lowercased() + rest
             }
-            if core != parts.core, startsTerm(i) { core = parts.core }
+            // An abbreviation's period may not end a sentence, so the next word on the line keeps its case, as in Cleanup.
+            let mayContinue = i > 0 && brk == 0 && label.item == 0 && previousMark == "."
+            let abbreviation = WritingStyle.abbreviationAtEnd
+            if core != parts.core, startsTerm(i) || abbreviation.matches(word) || (mayContinue && abbreviation.matches(words[i - 1])) {
+                core = parts.core
+            }
             let mark = marks[label.punct]
             previousMark = mark
             out += separator + (label.quoteOpens ? "\"" : "") + core + mark + (label.quoteCloses ? "\"" : "")

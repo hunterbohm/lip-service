@@ -101,15 +101,16 @@ public struct Cleanup: Sendable {
         self.properNouns = zip(escaped, properNouns).map { pattern, noun in
             (Pattern("(?i)(?<!\\w)" + pattern + "(?!\\w)"), NSRegularExpression.escapedTemplate(for: noun))
         }
+        // An abbreviation, group 1, and the word after it keep their case, since its period may not end a sentence.
         // A name spelled with a small first letter, such as n8n, stays as it is at the start of a sentence.
-        sentenceStart = Pattern("(^|[.!?]\\s+)(?!(?:" + escaped.joined(separator: "|") + ")(?!\\w))([a-z])")
+        sentenceStart = Pattern("(" + WritingStyle.abbreviation + "\\s+)|(^|[.!?]\\s+)(?!" + WritingStyle.abbreviation
+            + "|(?:" + escaped.joined(separator: "|") + ")(?!\\w))([a-z])")
     }
 
     /// Not "the ER", "5 MM" or "10 mm", and not half of "Uh-huh" or "Mm-hmm".
     private static let filler = Pattern(
         "(?i),?\\s*\\b(?<!\\w-)(?!(?-i:ER|MM)\\b)(?!(?<=\\d )mm\\b)(um+|uh+|erm|er|ah|hmm+|mm+)\\b(?!-\\w)\\s*,?")
     private static let youKnow = Pattern("(?i)(,\\s*|^\\s*)(you know|i mean)(,\\s*|\\s*$)")
-    private static let loneI = Pattern("\\bi\\b")
     /// A period that starts a word, as in ".env" or ".5", keeps the space before it.
     private static let spaceBeforePunctuation = Pattern("\\s+([,;:!?]|\\.(?!\\w))")
     private static let repeatedPunctuation = Pattern("([,;:])\\1+")
@@ -128,12 +129,12 @@ public struct Cleanup: Sendable {
             return opensWithComma && closesWithComma ? ", " : " "
         }
         for (pattern, noun) in properNouns { t = pattern.replace(t, template: noun) }
-        t = Self.loneI.replace(t, template: "I")
+        t = WritingStyle.loneI.replace(t, template: "I")
         t = Self.spaceBeforePunctuation.replace(t, template: "$1")
         t = Self.repeatedPunctuation.replace(t, template: "$1")
         t = Self.whitespace.replace(t, template: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         t = Self.leadingPunctuation.replace(t, template: "")
-        t = sentenceStart.replace(t) { match in match(1) + match(2).uppercased() }
+        t = sentenceStart.replace(t) { match in match(1) + match(2) + match(3).uppercased() }
         guard let end = t.last, !".!?".contains(end) else { return t }
         let lastSentence = Self.sentenceBreak.split(t).last ?? t
         while let end = t.last, ",;:".contains(end) { t.removeLast() }

@@ -19,9 +19,10 @@ public enum WritingStyle: String, CaseIterable, Codable, Sendable {
     }
 
     /// "i" alone, but not the one in "i.e.".
-    private static let loneI = Pattern("\\bi\\b(?!\\.\\w)")
-    /// A text ending in an abbreviation whose period is part of it: "U.S.", "e.g.", "i.e.", "etc.".
-    private static let abbreviationAtEnd = Pattern("(?i)(?:(?<![\\w.])(?:[a-z]\\.){2,}|\\b(?:etc|inc|ltd|co|corp|jr|sr|vs)\\.)$")
+    static let loneI = Pattern("\\bi\\b(?!\\.\\w)")
+    /// An abbreviation whose period is part of it: "U.S.", "e.g.", "i.e.", "etc.".
+    static let abbreviation = "(?i:(?<![\\w.])(?:[a-z]\\.){2,}|\\b(?:etc|inc|ltd|co|corp|jr|sr|vs)\\.)"
+    static let abbreviationAtEnd = Pattern(abbreviation + "$")
 
     /// `terms` are the dictionary words. In Very casual a word spelled exactly as one of them keeps its capitals.
     public func apply(_ text: String, keeping terms: [String]) -> String {
