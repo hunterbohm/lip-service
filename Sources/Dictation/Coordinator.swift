@@ -439,21 +439,15 @@ import os
             case .finish:
                 capture += 1
                 stopPreviews()
-                let released = Instant.now
+                let released = Instant.now, generation = microphone.captureID
                 if toAgent {
-                    guard let recording = microphone.stop(releasedAt: released) else {
-                        endAgentCapture()
-                        show(.failed(DictationTrouble.noAudio.message))
-                        break
-                    }
                     toAgent = false
-                    ghostwriter.finished(recording)
+                    ghostwriter.finished(Task { await microphone.finish(releasedAt: released, expectedID: generation) }, releasedAt: released)
                     break
                 }
                 let target = inserter.releaseTarget()
                 pending += 1
                 let finished = capture
-                let generation = microphone.captureID
                 Task {
                     guard let recording = await microphone.finish(releasedAt: released, expectedID: generation) else {
                         pending -= 1

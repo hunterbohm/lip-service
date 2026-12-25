@@ -138,15 +138,26 @@ import os
         onChange?()
     }
 
-    /// The key went up. The words are transcribed by the same engine as dictation, then go to the agent.
-    func finished(_ recording: Recording) {
+    /// The key went up. The words are transcribed by the same engine as dictation, then go to the agent. `recording` is
+    /// ready once the last of them have arrived. A press before then can begin another run, so the words belong to the
+    /// run that is open now.
+    func finished(_ recording: Task<Recording?, Never>, releasedAt: Instant) {
         guard let run else { return }
         let changing = self.changing
         self.changing = false
-        run.releasedAt = recording.releasedAt
+        run.releasedAt = releasedAt
         run.shownFirstText = false
         if run.draft != nil { event(.released, in: run) }
         Task {
+            let recording = await recording.value
+            guard self.run === run else { return }
+            guard let recording else {
+                // A press since then speaks another change to the same draft, and has its own end.
+                guard !self.changing else { return }
+                cancelled()
+                onNotice?(.failed(DictationTrouble.noAudio.message))
+                return
+            }
             let words: String
             do {
                 words = try await engine.dictate(recording).text
@@ -178,7 +189,7 @@ import os
     }
 
     /// The capture ended without a recording: a chord, Escape while hands-free, a press too short, or a microphone
-    /// that failed to start. A change goes back to the draft; a new request ends.
+    /// that failed to start or heard nothing. A change goes back to the draft; a new request ends.
     func cancelled() {
         guard let run else { return }
         changing = false
