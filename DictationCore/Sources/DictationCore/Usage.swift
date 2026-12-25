@@ -113,40 +113,39 @@ public struct UsageReport: Equatable, Sendable {
         longestDictation = inPeriod.map(\.words).max() ?? 0
         firstDate = inPeriod.map(\.date).min()
 
+        var clock = DayClock(calendar: calendar)
         var perDay: [Date: DayTotal] = [:]
-        for entry in entries {
-            let day = calendar.startOfDay(for: entry.date)
-            perDay[day, default: DayTotal(words: 0, dictations: 0)].words += entry.words
-            perDay[day, default: DayTotal(words: 0, dictations: 0)].dictations += 1
+        // Oldest day first, so every sum below adds up in the same order each time.
+        let byDay = Dictionary(grouping: entries) { clock.day(of: $0.date) }.sorted { $0.key < $1.key }
+        for (day, entries) in byDay {
+            perDay[day] = DayTotal(words: entries.reduce(0) { $0 + $1.words }, dictations: entries.count)
         }
         days = perDay
         activeDays = perDay.keys.count { $0 >= start }
-        let dayList = perDay.keys.sorted()
+        let dayList = byDay.map(\.key)
         var longest = 0, run = 0
         var previous: Date?
         for day in dayList {
-            run = previous.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) == day ? run + 1 : 1
+            run = previous.map({ calendar.day(1, after: $0) }) == day ? run + 1 : 1
             longest = max(longest, run)
             previous = day
         }
         longestStreak = longest
-        var cursor = perDay[today] != nil ? today : calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        var cursor = perDay[today] != nil ? today : calendar.day(-1, after: today)
         var current = 0
         while perDay[cursor] != nil {
             current += 1
-            guard let before = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = before
+            cursor = calendar.day(-1, after: cursor)
         }
         currentStreak = current
         bestDay = dayList.map { BestDay(date: $0, words: perDay[$0]?.words ?? 0) }
             .reduce(nil as BestDay?) { best, day in day.words > (best?.words ?? 0) ? day : best }
 
-        weeks = Self.weeks(entries, today: today, calendar: calendar)
-        months = Dictionary(grouping: entries) { entry in
-            calendar.dateInterval(of: .month, for: entry.date)?.start ?? calendar.startOfDay(for: entry.date)
-        }
-        .compactMap { month, entries in
-            rate(entries).flatMap { $0.seconds >= Self.monthMinimumSeconds ? UsageMonth(start: month, wordsPerMinute: Int($0.wordsPerMinute.rounded())) : nil }
+        weeks = Self.weeks(byDay, today: today, calendar: calendar)
+        // Recordings that add up to exactly the minimum can sum to a hair below it, depending on their order.
+        months = Dictionary(grouping: byDay) { day, _ in calendar.dateInterval(of: .month, for: day)?.start ?? day }
+        .compactMap { month, days in
+            rate(days.flatMap(\.value)).flatMap { $0.seconds >= Self.monthMinimumSeconds - 0.001 ? UsageMonth(start: month, wordsPerMinute: Int($0.wordsPerMinute.rounded())) : nil }
         }
         .sorted { $0.start < $1.start }
 
@@ -156,11 +155,13 @@ public struct UsageReport: Equatable, Sendable {
 
         var byHour = Array(repeating: 0, count: 24)
         var grid = Array(repeating: Array(repeating: 0, count: 24), count: 7)
-        for entry in inPeriod {
-            let hour = calendar.component(.hour, from: entry.date)
-            let weekday = (calendar.component(.weekday, from: entry.date) + 5) % 7
-            byHour[hour] += entry.words
-            grid[weekday][hour] += entry.words
+        for (day, entries) in byDay {
+            let weekday = Self.weekday(day, calendar)
+            for entry in entries where entry.date >= start {
+                let hour = clock.hour(of: entry.date)
+                byHour[hour] += entry.words
+                grid[weekday][hour] += entry.words
+            }
         }
         wordsByHour = byHour
         wordsByWeekdayHour = grid
@@ -185,6 +186,9 @@ public struct UsageReport: Equatable, Sendable {
 
     static let willowPrefix = "willow:"
 
+    /// 0 for Monday to 6 for Sunday.
+    private static func weekday(_ day: Date, _ calendar: Calendar) -> Int { (calendar.component(.weekday, from: day) + 5) % 7 }
+
     private static func start(of period: UsagePeriod, today: Date, calendar: Calendar) -> Date {
         switch period {
         case .week: calendar.date(byAdding: .day, value: -6, to: today) ?? today
@@ -195,13 +199,10 @@ public struct UsageReport: Equatable, Sendable {
     }
 
     /// Every Monday-first week from the first dictation to this one, empty weeks included so a line chart keeps its scale.
-    private static func weeks(_ entries: [HistoryEntry], today: Date, calendar: Calendar) -> [UsageWeek] {
-        func monday(_ date: Date) -> Date {
-            let day = calendar.startOfDay(for: date)
-            return calendar.date(byAdding: .day, value: -((calendar.component(.weekday, from: day) + 5) % 7), to: day) ?? day
-        }
-        guard let first = entries.map(\.date).min() else { return [] }
-        let grouped = Dictionary(grouping: entries) { monday($0.date) }
+    private static func weeks(_ byDay: [(key: Date, value: [HistoryEntry])], today: Date, calendar: Calendar) -> [UsageWeek] {
+        func monday(_ day: Date) -> Date { calendar.day(-weekday(day, calendar), after: day) }
+        guard let first = byDay.first?.key else { return [] }
+        let grouped = Dictionary(grouping: byDay) { day, _ in monday(day) }.mapValues { $0.flatMap(\.value) }
         var result: [UsageWeek] = []
         var week = monday(first)
         let last = monday(today)
@@ -211,8 +212,7 @@ public struct UsageReport: Equatable, Sendable {
             let seconds = timed.reduce(0) { $0 + ($1.audioSeconds ?? 0) }
             result.append(UsageWeek(start: week, words: inWeek.reduce(0) { $0 + $1.words },
                                     wordsPerMinute: seconds > 0 ? Int((Double(timed.reduce(0) { $0 + $1.words }) / (seconds / 60)).rounded()) : nil))
-            guard let next = calendar.date(byAdding: .day, value: 7, to: week) else { break }
-            week = next
+            week = calendar.day(7, after: week)
         }
         return result
     }
