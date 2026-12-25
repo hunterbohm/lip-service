@@ -297,6 +297,7 @@ public enum SmartLayout {
         var first = true
         var previousMark = ""
         var previousHeardMark = "."
+        var afterAbbreviation = false
         var spokenNumber: Int?
         let longestTerm = terms.map { $0.split(separator: " ").count }.max() ?? 0
         func startsTerm(_ i: Int) -> Bool {
@@ -334,15 +335,17 @@ public enum SmartLayout {
             } else if heardAfterStop, plainWord, !label.capital {
                 core = core.prefix(1).lowercased() + rest
             }
-            // An abbreviation's period may not end a sentence, so the next word on the line keeps its case, as in Cleanup.
-            let mayContinue = i > 0 && brk == 0 && label.item == 0 && previousMark == "."
-            let abbreviation = WritingStyle.abbreviationAtEnd
-            if core != parts.core, startsTerm(i) || abbreviation.matches(word) || (mayContinue && abbreviation.matches(words[i - 1])) {
-                core = parts.core
-            }
+            // An abbreviation's period is part of it, so it stays whatever mark follows. It may not end a sentence, so the
+            // next word on the line keeps its case, as in Cleanup.
+            let withPeriod = parts.core + "."
+            let isAbbreviation = word.contains(withPeriod) && WritingStyle.abbreviationAtEnd.matches(withPeriod)
+            let mayContinue = afterAbbreviation && brk == 0 && label.item == 0 && ["", "."].contains(previousMark)
+            if startsTerm(i) || isAbbreviation || mayContinue { core = parts.core }
             let mark = marks[label.punct]
             previousMark = mark
-            out += separator + (label.quoteOpens ? "\"" : "") + core + mark + (label.quoteCloses ? "\"" : "")
+            afterAbbreviation = isAbbreviation
+            out += separator + (label.quoteOpens ? "\"" : "") + core + (isAbbreviation && mark != "." ? "." : "") + mark
+                + (label.quoteCloses ? "\"" : "")
             first = false
             spokenNumber = nil
         }

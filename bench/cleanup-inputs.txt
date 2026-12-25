@@ -46,6 +46,7 @@ put it in the .env file , then add .env to the .gitignore
 .env goes in the root
 a ratio of .5 is fine
 n8n is down again. npm install failed! iPhone sales are up
+i-ready is open and i saw it. I-Ready works
 N8n's editor is slow. npm-based tools broke. npms is not a word
 we moved from c++, and from asp.net, to .net core
 meet at 3 p.m. on Friday. bring snacks, drinks, etc. and a chair

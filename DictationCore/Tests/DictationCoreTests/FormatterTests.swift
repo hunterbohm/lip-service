@@ -190,6 +190,17 @@ private func scores(_ flat: [Double]) -> WordScores {
         #expect(rendered("Meet at 3 p.m. on Friday.") { $0[4].brk = 2 } == "Meet at 3 p.m.\n\nOn Friday.")
     }
 
+    @Test("an abbreviation keeps its period whatever mark follows it")
+    func abbreviationsKeepTheirPeriod() {
+        #expect(rendered("e.g., this one.") == "e.g., this one.")
+        #expect(rendered("We left at 3 p.m. Then it rained.") { $0[4].punct = 0 } == "We left at 3 p.m. Then it rained.")
+        #expect(rendered("Is it at 3 p.m.? yes. we leave at 4 p.m.") == "Is it at 3 p.m.? Yes. We leave at 4 p.m.")
+        #expect(rendered("He said, e.g., \"no.\" we left.") { labels in
+            labels[3].quoteOpens = true
+            labels[3].quoteCloses = true
+        } == "He said, e.g., \"No.\" We left.")
+    }
+
     @Test("the formatter hands the dictionary words to the rules")
     func formatKeepsDictionaryWords() {
         let none = FormatterConfig.Cut(brk: 1, item: 1, quote: 1, drop: 1, minWordsForBreaks: 0)

@@ -128,8 +128,8 @@ public struct Cleanup: Sendable {
             let closesWithComma = !match(3).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             return opensWithComma && closesWithComma ? ", " : " "
         }
-        for (pattern, noun) in properNouns { t = pattern.replace(t, template: noun) }
         t = WritingStyle.loneI.replace(t, template: "I")
+        for (pattern, noun) in properNouns { t = pattern.replace(t, template: noun) }
         t = Self.spaceBeforePunctuation.replace(t, template: "$1")
         t = Self.repeatedPunctuation.replace(t, template: "$1")
         t = Self.whitespace.replace(t, template: " ").trimmingCharacters(in: .whitespacesAndNewlines)
