@@ -57,15 +57,17 @@ else
     host="$mini"
     hm() { ssh "$host" "hidden-mac $(printf '%q ' "$@")"; }
     stage="/tmp/$job"
-    ssh "$host" "mkdir -p '$stage'"
+    ssh "$host" "mkdir -p '$stage'" || { printf 'Could not reach %s over ssh.\n' "$host" >&2; exit 2; }
     to_stage() { scp -q -r "$@" "$host:$stage/"; }
     from_stage() { scp -q -r "$host:$stage/$1" "$2"; }
 fi
 vm() { hm "$job" exec "$@"; }
 
 work=""
+setup=1  # Until the checks start in the copy. A run that ends before that has shown nothing about the app.
 cleanup() {
     local code=$?
+    ((setup)) && code=2
     [[ -z "$work" ]] || rm -rf "$work"
     if ((keep)); then
         printf 'The copy %s keeps running. Stop it with: hidden-mac stop %s\n' "$job" "$job" >&2
@@ -80,7 +82,6 @@ trap cleanup EXIT
 work="$(mktemp -d)"
 
 if [[ -z "$app" ]]; then
-    [[ -d "$root/Vendor/FluidAudio" ]] || "$root/scripts/fetch-deps.sh"
     "$root/scripts/build-app.sh"
     app="$root/dist/Lip Service.app"
 fi
@@ -113,6 +114,7 @@ skip=""
 vm "cd ~/ls-verify && ROUNDS=$rounds CYCLES=$cycles SOAK_ROUNDS=$soak_rounds $skip nohup ./hidden-mac-vm.sh > out/run.log 2>&1 < /dev/null & echo started" > /dev/null
 printf 'Running on %s. This takes about 30 minutes, or 15 with --quick, and 10 more on a copy that has no speech models yet.\n' "$job"
 
+setup=0
 waited=0
 until vm "test -e ~/ls-verify/out/done" > /dev/null 2>&1; do
     sleep 10
