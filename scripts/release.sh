@@ -1,13 +1,14 @@
 #!/bin/bash
 # Builds the tagged HEAD as a Developer ID signed, Apple-notarized "Lip Service.app", zips it as
 # Lip-Service-<version>.zip, and uploads it to that tag's GitHub release. Usage: release.sh [--no-upload]
-# Run it on a Mac with the Developer ID certificate in its keychain, under `infisical run --` (see docs/reference.md):
+# Run it on a Mac with the Developer ID certificate in its keychain, (see docs/reference.md):
 #   LS_SIGN_IDENTITY   the certificate's name, "Developer ID Application: <company> (<team id>)"
 #   LS_TEAM_ID         the ten-character team id; the app only installs updates signed by the team it is signed by
 #   Notarization, one of:  LS_NOTARY_PROFILE (a `notarytool store-credentials` keychain profile), or
 #                          LS_NOTARY_KEY (the App Store Connect API key's .p8 text), LS_NOTARY_KEY_ID, LS_NOTARY_ISSUER
 # Each name also reads the same name with HEREBY_ in place of LS_ when the LS_ one is unset, which is how the shared
-# secret store names them. It writes the zip to LS_RELEASE_OUT (default dist/release-out/<tag>). --no-upload stops there.
+# secret store names them. Any of them still unset are fetched with `secrets get --scope product-hereby` (the secret
+# broker, /cli tier) as HEREBY_*. It writes the zip to LS_RELEASE_OUT (default dist/release-out/<tag>). --no-upload stops there.
 # Uploading needs a clean clone with HEAD on the release tag, vX.Y.Z for the version in Info.plist, and gh logged in.
 set -euo pipefail
 umask 022
@@ -25,13 +26,24 @@ for name in SIGN_IDENTITY TEAM_ID NOTARY_PROFILE NOTARY_KEY NOTARY_KEY_ID NOTARY
     ls_name="LS_$name"; shared_name="HEREBY_$name"
     [[ -n "${!ls_name:-}" ]] || export "$ls_name=${!shared_name:-}"
 done
+if command -v secrets >/dev/null; then
+    fetch=(SIGN_IDENTITY TEAM_ID)
+    [[ -n "${LS_NOTARY_PROFILE:-}" ]] || fetch+=(NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER)
+    for name in "${fetch[@]}"; do
+        ls_name="LS_$name"
+        [[ -n "${!ls_name:-}" ]] && continue
+        value="$(secrets get --scope product-hereby "HEREBY_$name" 2>/dev/null)" || value=""
+        [[ -n "$value" ]] && export "$ls_name=$value"
+    done
+    unset value
+fi
 missing=()
 for name in LS_SIGN_IDENTITY LS_TEAM_ID; do [[ -n "${!name}" ]] || missing+=("$name"); done
 if [[ -z "$LS_NOTARY_PROFILE" ]]; then
     for name in LS_NOTARY_KEY LS_NOTARY_KEY_ID LS_NOTARY_ISSUER; do [[ -n "${!name}" ]] || missing+=("$name (or LS_NOTARY_PROFILE)"); done
 fi
 if [[ ${#missing[@]} -gt 0 ]]; then
-    printf 'Not releasing: missing %s. Run it under `infisical run --`; see docs/reference.md.\n' "${missing[*]}" >&2
+    printf 'Not releasing: missing %s. `secrets get --scope product-hereby` could not fetch them; see docs/reference.md.\n' "${missing[*]}" >&2
     exit 1
 fi
 if [[ ! "$LS_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then printf 'LS_TEAM_ID is not a team id.\n' >&2; exit 1; fi
